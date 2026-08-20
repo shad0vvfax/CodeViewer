@@ -101,7 +101,8 @@ object VbParser {
     // ---- entry point ------------------------------------------------------
 
     fun parse(source: String): ParseResult {
-        val lines = source.split('\n')
+        val physical = source.split('\n')
+        val logical = joinContinuations(physical)
 
         val namespaceStack = ArrayDeque<String>()
         val typeStack = ArrayDeque<TypeBuilder>()
@@ -112,7 +113,8 @@ object VbParser {
         // fields, or an inner Sub inside a Function.
         var methodDepth = 0
 
-        for ((i, raw) in lines.withIndex()) {
+        for ((i, joined) in logical) {
+            val raw = joined
             val line = stripInlineComment(raw)
             if (line.isBlank() || COMMENT_LINE.containsMatchIn(raw)) continue
 
@@ -221,7 +223,7 @@ object VbParser {
         // Close any unterminated types so the outline still shows.
         while (typeStack.isNotEmpty()) {
             val closed = typeStack.removeLast()
-            val node = closed.build(endLine = lines.size - 1)
+            val node = closed.build(endLine = physical.size - 1)
             val parent = typeStack.lastOrNull()
             if (parent != null) parent.nested += node else topTypes += node
         }
@@ -252,6 +254,47 @@ object VbParser {
         val ns = namespaces.joinToString(".")
         val outer = typeStack.joinToString(".") { it.name }
         return listOf(ns, outer, leaf).filter { it.isNotEmpty() }.joinToString(".")
+    }
+
+    /**
+     * Fold VB's ` _` line-continuation into a single logical line while
+     * remembering the original starting index, so navigation still jumps
+     * to the physical line where the declaration begins.
+     *
+     * A continuation is a line whose last non-comment, non-whitespace
+     * character is `_`, preceded by whitespace (or the start of line).
+     */
+    private fun joinContinuations(physical: List<String>): List<Pair<Int, String>> {
+        val out = mutableListOf<Pair<Int, String>>()
+        var i = 0
+        while (i < physical.size) {
+            val startIdx = i
+            val sb = StringBuilder(physical[i])
+            while (endsWithLineContinuation(sb)) {
+                trimTrailingContinuation(sb)
+                i++
+                if (i >= physical.size) break
+                sb.append(' ').append(physical[i])
+            }
+            out += startIdx to sb.toString()
+            i++
+        }
+        return out
+    }
+
+    private fun endsWithLineContinuation(sb: CharSequence): Boolean {
+        val stripped = stripInlineComment(sb.toString()).trimEnd()
+        if (!stripped.endsWith('_')) return false
+        // '_' must be preceded by whitespace (or be the whole trimmed line),
+        // otherwise it's part of an identifier like `foo_`.
+        return stripped.length == 1 || stripped[stripped.length - 2].isWhitespace()
+    }
+
+    private fun trimTrailingContinuation(sb: StringBuilder) {
+        val stripped = stripInlineComment(sb.toString()).trimEnd()
+        val cut = stripped.dropLast(1).trimEnd()
+        sb.setLength(0)
+        sb.append(cut)
     }
 
     private fun stripInlineComment(raw: String): String {

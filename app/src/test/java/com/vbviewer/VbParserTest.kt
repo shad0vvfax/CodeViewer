@@ -161,6 +161,56 @@ class VbParserTest {
     }
 
     @Test
+    fun methodSignatureSplitWithUnderscore() {
+        val src = """
+            Public Class C
+                Public Function LongMethod(ByVal a As Integer, _
+                                           ByVal b As Integer, _
+                                           ByVal c As Integer) As Integer
+                    Return a + b + c
+                End Function
+            End Class
+        """.trimIndent()
+        val c = VbParser.parse(src).types.first()
+        val long = c.members.firstOrNull { it.name == "LongMethod" }
+        assertTrue("expected LongMethod, got ${c.members}", long != null)
+        assertEquals("Function", long!!.kind)
+        // Line index should point at the FIRST physical line of the declaration.
+        assertEquals(1, long.line) // 0-based; "Public Function" is line 2 → index 1
+        assertTrue("expected return type in signature: ${long.signature}", long.signature.contains("As Integer"))
+    }
+
+    @Test
+    fun classHeaderSplitWithUnderscore() {
+        val src = """
+            Public Class Widget _
+                Inherits Base _
+                Implements IThing
+                Public Sub Ping()
+                End Sub
+            End Class
+        """.trimIndent()
+        val r = VbParser.parse(src)
+        assertEquals(listOf("Widget"), r.types.map { it.name })
+        assertEquals(listOf("Ping"), r.types.first().members.map { it.name })
+    }
+
+    @Test
+    fun trailingUnderscoreInIdentifierIsNotContinuation() {
+        val src = """
+            Public Class C
+                Private foo_ As Integer
+                Public Sub Bar()
+                End Sub
+            End Class
+        """.trimIndent()
+        val c = VbParser.parse(src).types.first()
+        val names = c.members.map { it.name }
+        assertTrue("foo_ should be a Field, got $names", "foo_" in names)
+        assertTrue("Bar should still be a Sub, got $names", "Bar" in names)
+    }
+
+    @Test
     fun mustOverrideDoesNotOpenMethodBody() {
         val src = """
             Public MustInherit Class Shape

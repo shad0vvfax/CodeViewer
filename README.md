@@ -68,8 +68,8 @@ smooth‑scrolls the `NestedScrollView` to that Y. A translucent yellow
 ## Limitations
 
 The parser is regex/line based, not a full VB grammar. It handles the
-constructs Visual Studio's navigation dropdowns show, but it can be
-fooled by unusual formatting (statement splitting across lines with
-`_`, deeply pathological macros in preprocessor directives, etc.). If
-you find a real file it mangles, add it to
-`VbParserTest.kt` and open a PR.
+constructs Visual Studio's navigation dropdowns show and folds VB's
+` _` line continuation before matching, so signatures split across
+lines still resolve. It can still be fooled by deeply pathological
+preprocessor macros or other unusual formatting. If you find a real
+file it mangles, add it to `VbParserTest.kt` and open a PR.
