@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="brand_primary">#68217A</color>
+    <color name="brand_primary_dark">#4B1858</color>
+    <color name="brand_accent">#00A4EF</color>
+
+    <color name="editor_bg">#FFFFFF</color>
+    <color name="editor_fg">#1E1E1E</color>
+
+    <color name="nav_bar_bg">#F5F5F5</color>
+    <color name="nav_bar_border">#D0D0D0</color>
+</resources>

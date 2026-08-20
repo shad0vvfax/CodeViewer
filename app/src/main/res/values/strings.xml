@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">VB Viewer</string>
+    <string name="main_subtitle">Open a Visual Basic .NET (.vb) source file to browse it with Visual Studio‑style class and member dropdowns.</string>
+    <string name="main_pick_file">Open .vb file…</string>
+    <string name="main_paste">Paste code instead</string>
+    <string name="main_paste_hint">Paste VB.NET source here</string>
+    <string name="main_paste_open">Open pasted code</string>
+    <string name="load_failed">Could not read the selected file.</string>
+</resources>
