@@ -161,6 +161,75 @@ class VbParserTest {
     }
 
     @Test
+    fun autoPropertiesDoNotSwallowFollowingMembers() {
+        val src = """
+            Public Class Result
+                Public Property ReturnValue As Long
+                Public Property LastError As Long
+                Public Property Succeeded As Boolean
+                Public Property Message As String = String.Empty
+            End Class
+
+            Public Class Other
+                Public Property Kind As Integer
+            End Class
+        """.trimIndent()
+        val r = VbParser.parse(src)
+        val result = r.types.first { it.name == "Result" }
+        val propNames = result.members.filter { it.kind == "Property" }.map { it.name }
+        assertEquals(listOf("ReturnValue", "LastError", "Succeeded", "Message"), propNames)
+        // The Other class was hidden by the phantom-property-body bug.
+        assertTrue("expected Other class to exist, got ${r.types.map { it.name }}",
+            r.types.any { it.name == "Other" })
+    }
+
+    @Test
+    fun fullPropertyBodyStillTracksAccessors() {
+        val src = """
+            Public Class C
+                Private _n As Integer
+                Public Property N As Integer
+                    Get
+                        Dim scratch As Integer = 0
+                        Return _n
+                    End Get
+                    Set(value As Integer)
+                        _n = value
+                    End Set
+                End Property
+
+                Public Sub Bump()
+                End Sub
+            End Class
+        """.trimIndent()
+        val c = VbParser.parse(src).types.first()
+        val names = c.members.map { it.name }
+        // The Dim inside the Get body must not become a Field.
+        assertTrue("scratch should not be a field, got ${c.members}",
+            c.members.none { it.name == "scratch" })
+        // Both the Property and the Sub after it must be present.
+        assertTrue("N and Bump must both be present, got $names", "N" in names && "Bump" in names)
+    }
+
+    @Test
+    fun implicitLineContinuationAfterComma() {
+        val src = """
+            Public Module M
+                Private Function LongOne(a As Integer,
+                                          b As Integer,
+                                          c As Integer) As Boolean
+                End Function
+            End Module
+        """.trimIndent()
+        val members = VbParser.parse(src).types.first().members
+        val fn = members.firstOrNull { it.name == "LongOne" }
+        assertTrue("expected LongOne, got $members", fn != null)
+        assertEquals("Function", fn!!.kind)
+        assertTrue("expected joined signature, got: ${fn.signature}",
+            fn.signature.contains("a As Integer, b As Integer, c As Integer"))
+    }
+
+    @Test
     fun methodSignatureSplitWithUnderscore() {
         val src = """
             Public Class C

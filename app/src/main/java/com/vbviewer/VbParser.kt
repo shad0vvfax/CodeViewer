@@ -58,9 +58,10 @@ object VbParser {
 
     // Sub / Function / Property with an optional signature. The params group
     // is greedy so a nested pair such as IEnumerable of T inside the arg list
-    // resolves to the outer closing paren.
+    // resolves to the outer closing paren. An optional trailing "= expr"
+    // handles auto-property initialisers like `As String = String.Empty`.
     private val MEMBER_METHOD_LIKE = Regex(
-        """^\s*(?:(?:Public|Private|Friend|Protected|Protected\s+Friend|Friend\s+Protected|Shared|Overrides|Overridable|Overloads|Async|Iterator|MustOverride|NotOverridable|Shadows|Default|ReadOnly|WriteOnly|Partial|Static)\s+)*(Sub|Function|Property|Operator)\s+(\w+|New)(\s*\(.*\))?(?:\s+As\s+([\w.(),\s]+?))?\s*(?:'.*)?$""",
+        """^\s*(?:(?:Public|Private|Friend|Protected|Protected\s+Friend|Friend\s+Protected|Shared|Overrides|Overridable|Overloads|Async|Iterator|MustOverride|NotOverridable|Shadows|Default|ReadOnly|WriteOnly|Partial|Static)\s+)*(Sub|Function|Property|Operator)\s+(\w+|New)(\s*\(.*\))?(?:\s+As\s+([\w.(),\s]+?))?(?:\s*=.*)?\s*(?:'.*)?$""",
         RegexOption.IGNORE_CASE
     )
 
@@ -87,9 +88,19 @@ object VbParser {
     )
 
     // Block-ending tokens we track so we can tell when a Sub/Function ends
-    // and when to close the current type.
+    // and when to close the current type. Includes Get/Set/AddHandler/
+    // RemoveHandler/RaiseEvent so full properties and custom events
+    // release their body-depth cleanly.
     private val BLOCK_END = Regex(
-        """^\s*End\s+(Sub|Function|Property|Operator|Event|Class|Module|Structure|Interface|Enum|Namespace)\b""",
+        """^\s*End\s+(Sub|Function|Property|Operator|Event|Get|Set|AddHandler|RemoveHandler|RaiseEvent|Class|Module|Structure|Interface|Enum|Namespace)\b""",
+        RegexOption.IGNORE_CASE
+    )
+
+    // A Get/Set/AddHandler/RemoveHandler/RaiseEvent line opens a body inside
+    // a full Property or Custom Event; we track those so Dim statements
+    // inside them are not mis-classified as fields.
+    private val ACCESSOR_BEGIN = Regex(
+        """^\s*(?:(?:Public|Private|Friend|Protected|Protected\s+Friend|Friend\s+Protected)\s+)?(Get|Set|AddHandler|RemoveHandler|RaiseEvent)\b(?:\s*\(.*\))?\s*$""",
         RegexOption.IGNORE_CASE
     )
 
@@ -126,8 +137,14 @@ object VbParser {
             if (blockEnd != null) {
                 val what = blockEnd.groupValues[1].lowercase()
                 when (what) {
-                    "sub", "function", "property", "operator", "event" -> {
+                    "sub", "function", "operator",
+                    "get", "set", "addhandler", "removehandler", "raiseevent" -> {
                         if (methodDepth > 0) methodDepth--
+                    }
+                    "property", "event" -> {
+                        // Property / Event containers do not carry their own
+                        // methodDepth (only their accessors do), so nothing
+                        // to decrement here.
                     }
                     "class", "module", "structure", "interface", "enum" -> {
                         val closed = typeStack.removeLastOrNull()
@@ -138,6 +155,14 @@ object VbParser {
                         }
                     }
                 }
+                continue
+            }
+
+            // A Get / Set / AddHandler / etc. body inside a Property or
+            // Custom Event bumps methodDepth so Dim statements inside are
+            // treated as locals, not fields.
+            if (ACCESSOR_BEGIN.containsMatchIn(line)) {
+                methodDepth++
                 continue
             }
 
@@ -174,12 +199,18 @@ object VbParser {
                     append(rawName)
                     if (params.isNotEmpty()) append(params)
                     if (ret.isNotEmpty()) append(" As ").append(ret)
-                }
+                }.replace(Regex("\\s+"), " ")
                 val node = MemberNode(displayKind, rawName, sig, i)
                 if (currentType != null) currentType.members += node else fileLevel += node
                 val isAbstract = line.contains(Regex("""\bMustOverride\b""", RegexOption.IGNORE_CASE))
                 val inInterface = currentType?.kind == "Interface"
-                if (!inInterface && !isAbstract) methodDepth++
+                // Property containers hold accessors, not statements - the
+                // Get/Set body opens its own depth via ACCESSOR_BEGIN, so
+                // Property itself does not increment methodDepth. That way
+                // auto-properties (which have no End Property) do not
+                // leave the depth counter stuck open.
+                val opensBody = !inInterface && !isAbstract && kind != "Property"
+                if (opensBody) methodDepth++
                 continue
             }
 
@@ -278,15 +309,23 @@ object VbParser {
 
     private fun endsWithLineContinuation(sb: CharSequence): Boolean {
         val stripped = stripInlineComment(sb.toString()).trimEnd()
-        if (!stripped.endsWith('_')) return false
-        // '_' must be preceded by whitespace (or be the whole trimmed line),
-        // otherwise it's part of an identifier like `foo_`.
-        return stripped.length == 1 || stripped[stripped.length - 2].isWhitespace()
+        if (stripped.isEmpty()) return false
+        val last = stripped.last()
+        // Explicit VB continuation: trailing " _"
+        if (last == '_') {
+            return stripped.length == 1 || stripped[stripped.length - 2].isWhitespace()
+        }
+        // Implicit continuation (VB.NET 2010+): a line broken after one of
+        // these tokens automatically continues on the next line.
+        return last == ',' || last == '(' || last == '{' || last == '['
     }
 
     private fun trimTrailingContinuation(sb: StringBuilder) {
         val stripped = stripInlineComment(sb.toString()).trimEnd()
-        val cut = stripped.dropLast(1).trimEnd()
+        // Drop only the explicit '_' marker; implicit continuators (',', '(',
+        // '{', '[') are part of the statement and must be preserved so the
+        // joined text is still valid VB.
+        val cut = if (stripped.endsWith('_')) stripped.dropLast(1).trimEnd() else stripped
         sb.setLength(0)
         sb.append(cut)
     }
