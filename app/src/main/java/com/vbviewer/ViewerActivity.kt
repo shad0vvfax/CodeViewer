@@ -3,19 +3,20 @@ package com.vbviewer
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Paint
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
-import android.text.Layout
-import android.text.Spannable
-import android.text.Spanned
-import android.text.style.BackgroundColorSpan
+import android.util.TypedValue
 import android.view.View
+import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.LinearLayoutManager
 import com.vbviewer.databinding.ActivityViewerBinding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -30,6 +31,7 @@ class ViewerActivity : AppCompatActivity() {
     private var parse: VbParser.ParseResult = VbParser.ParseResult(emptyList(), emptyList())
     private var typeItems: List<TypeEntry> = emptyList()
     private var suppressSpinnerEvents = false
+    private var codeAdapter: CodeLineAdapter? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -38,23 +40,40 @@ class ViewerActivity : AppCompatActivity() {
         setSupportActionBar(binding.toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
 
+        binding.codeList.layoutManager = LinearLayoutManager(this)
+        binding.codeList.setHasFixedSize(true)
+        binding.codeList.itemAnimator = null
+
         val title = intent.getStringExtra(EXTRA_TITLE) ?: "VB File"
         supportActionBar?.title = title
 
         loadAsync()
     }
 
+    // ---- background load pipeline ----------------------------------------
+
     private fun loadAsync() {
         showLoading(R.string.loading_reading)
         val palette = if (isNightMode()) VbHighlighter.Palette.DARK else VbHighlighter.Palette.LIGHT
+        val textSizePx = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_SP, 13f, resources.displayMetrics
+        )
+        val paddingPx = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP, 24f, resources.displayMetrics
+        ).toInt() // 12dp horizontal padding on each side
+
         lifecycleScope.launch {
             val outcome = withContext(Dispatchers.IO) {
-                val text = loadPayload() ?: return@withContext LoadOutcome.Failure
+                val raw = loadPayload() ?: return@withContext LoadOutcome.Failure
+                // Normalize Windows / classic-Mac line endings so line
+                // indices match between parser and per-line renderer.
+                val text = raw.replace("\r\n", "\n").replace('\r', '\n')
                 setStage(R.string.loading_parsing)
                 val parsed = VbParser.parse(text)
                 setStage(R.string.loading_highlighting)
-                val highlighted = VbHighlighter.highlight(text, palette)
-                LoadOutcome.Success(parsed, highlighted)
+                val lines = text.split('\n').map { VbHighlighter.highlight(it, palette) }
+                val maxWidthPx = measureMaxLineWidth(lines, textSizePx) + paddingPx
+                LoadOutcome.Success(parsed, lines, maxWidthPx)
             }
             when (outcome) {
                 is LoadOutcome.Success -> onLoaded(outcome)
@@ -63,26 +82,49 @@ class ViewerActivity : AppCompatActivity() {
         }
     }
 
-    private fun isNightMode(): Boolean {
-        val mode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        return mode == Configuration.UI_MODE_NIGHT_YES
-    }
-
     private fun onLoaded(outcome: LoadOutcome.Success) {
         parse = outcome.parse
         typeItems = buildTypeItems(parse)
-        binding.code.setText(outcome.highlighted, android.widget.TextView.BufferType.SPANNABLE)
+
+        val adapter = CodeLineAdapter(outcome.lines, flashColor())
+        codeAdapter = adapter
+        binding.codeList.adapter = adapter
+        // Defer until HorizontalScrollView has measured, so we can pad the
+        // RecyclerView width up to viewport width when the file's lines are
+        // all shorter than the screen (otherwise vertical scroll only works
+        // inside the narrow RecyclerView bar).
+        binding.codeHScroll.post {
+            val vp = binding.codeHScroll.width
+            val target = if (outcome.maxLineWidthPx <= vp) ViewGroup.LayoutParams.MATCH_PARENT
+                         else outcome.maxLineWidthPx
+            binding.codeList.layoutParams = binding.codeList.layoutParams.also { it.width = target }
+        }
+
         setupTypeSpinner()
         setupMemberSpinner()
         hideLoading()
     }
 
     private fun onLoadFailed() {
-        binding.code.text = getString(R.string.load_failed)
-        hideLoading()
+        binding.loadingLabel.setText(R.string.load_failed)
     }
 
-    // ---- loading overlay --------------------------------------------------
+    // ---- max width measurement -------------------------------------------
+
+    private fun measureMaxLineWidth(lines: List<CharSequence>, textSizePx: Float): Int {
+        // Monospace: every glyph is (approximately) the same width, so the
+        // longest line by char count wins. One measureText call is enough.
+        val longest = lines.maxByOrNull { it.length } ?: return 0
+        val paint = Paint().apply {
+            typeface = Typeface.MONOSPACE
+            textSize = textSizePx
+        }
+        return paint.measureText(longest.toString()).toInt() + 32
+    }
+
+    private fun flashColor(): Int = if (isNightMode()) 0x66FFC800.toInt() else 0x44FFC800.toInt()
+
+    // ---- loading overlay -------------------------------------------------
 
     private fun showLoading(stageRes: Int) {
         binding.loadingOverlay.visibility = View.VISIBLE
@@ -104,7 +146,7 @@ class ViewerActivity : AppCompatActivity() {
             .start()
     }
 
-    // ---- payload loading --------------------------------------------------
+    // ---- payload loading -------------------------------------------------
 
     private fun loadPayload(): String? {
         intent.getStringExtra(EXTRA_TEXT)?.let { return it }
@@ -136,7 +178,12 @@ class ViewerActivity : AppCompatActivity() {
         }.getOrNull()
     }
 
-    // ---- dropdowns --------------------------------------------------------
+    private fun isNightMode(): Boolean {
+        val mode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        return mode == Configuration.UI_MODE_NIGHT_YES
+    }
+
+    // ---- dropdowns -------------------------------------------------------
 
     private fun buildTypeItems(p: VbParser.ParseResult): List<TypeEntry> {
         val list = mutableListOf<TypeEntry>()
@@ -209,45 +256,22 @@ class ViewerActivity : AppCompatActivity() {
         return "$icon  ${m.kind}  ${m.signature}"
     }
 
-    // ---- scroll & highlight -----------------------------------------------
+    // ---- scroll & flash --------------------------------------------------
 
-    private var currentHighlight: BackgroundColorSpan? = null
+    private val flashClear = Runnable { codeAdapter?.setFlash(-1) }
 
     private fun scrollToLine(line: Int) {
-        val tv = binding.code
-        // If layout isn't measured yet, wait for the next layout pass.
-        val layout: Layout? = tv.layout
-        if (layout == null) {
-            tv.post { scrollToLine(line) }
-            return
-        }
-        val safeLine = line.coerceIn(0, (layout.lineCount - 1).coerceAtLeast(0))
-        val y = layout.getLineTop(safeLine)
-
-        // Steal focus back so no descendant TextView selection cursor makes
-        // the NestedScrollView bounce back to the previous position, and
-        // snap-scroll (no animation) so nothing races with focus events.
-        binding.codeScroll.requestFocus()
-        binding.codeScroll.scrollTo(0, y)
+        val adapter = codeAdapter ?: return
+        val safe = line.coerceIn(0, (adapter.itemCount - 1).coerceAtLeast(0))
+        val lm = binding.codeList.layoutManager as LinearLayoutManager
+        lm.scrollToPositionWithOffset(safe, 0)
         binding.codeHScroll.scrollTo(0, 0)
-
-        val start = layout.getLineStart(safeLine)
-        val end = layout.getLineEnd(safeLine)
-        val spannable = tv.text as? Spannable ?: return
-        currentHighlight?.let { spannable.removeSpan(it) }
-        val flashColor = if (isNightMode()) 0x66FFC800.toInt() else 0x44FFC800.toInt()
-        val span = BackgroundColorSpan(flashColor)
-        spannable.setSpan(span, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        currentHighlight = span
-        tv.postDelayed({
-            currentHighlight?.let {
-                spannable.removeSpan(it)
-                if (currentHighlight === it) currentHighlight = null
-            }
-        }, 1400)
+        adapter.setFlash(safe)
+        binding.codeList.removeCallbacks(flashClear)
+        binding.codeList.postDelayed(flashClear, 1400)
     }
 
-    // ---- types ------------------------------------------------------------
+    // ---- types -----------------------------------------------------------
 
     private sealed class TypeEntry {
         object FileLevel : TypeEntry()
@@ -269,7 +293,11 @@ class ViewerActivity : AppCompatActivity() {
     }
 
     private sealed class LoadOutcome {
-        data class Success(val parse: VbParser.ParseResult, val highlighted: CharSequence) : LoadOutcome()
+        data class Success(
+            val parse: VbParser.ParseResult,
+            val lines: List<CharSequence>,
+            val maxLineWidthPx: Int
+        ) : LoadOutcome()
         data object Failure : LoadOutcome()
     }
 
