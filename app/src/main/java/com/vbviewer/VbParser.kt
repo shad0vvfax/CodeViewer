@@ -19,12 +19,9 @@ object VbParser {
         val name: String,
         val qualifiedName: String,      // includes namespace + nesting
         val line: Int,                  // 0-based line index of declaration
-        val endLine: Int,               // 0-based line of "End X" (inclusive)
         val members: List<MemberNode>,
         val nestedTypes: List<TypeNode>
-    ) {
-        val displayLabel: String get() = "$kind $qualifiedName"
-    }
+    )
 
     data class MemberNode(
         val kind: String,               // "Sub", "Function", "Property", "Event", "Field", "Declare", "Operator", "EnumValue", "Constructor"
@@ -58,21 +55,18 @@ object VbParser {
         """^\s*(?:(?:Public|Private|Friend|Protected|Protected\s+Friend|Friend\s+Protected|Shared|Partial|MustInherit|NotInheritable|Static)\s+)*(Class|Module|Structure|Interface|Enum)\s+(\w+)(?:\s*\(\s*Of\b[^)]*\))?""",
         RegexOption.IGNORE_CASE
     )
-    private val TYPE_END = Regex(
-        """^\s*End\s+(Class|Module|Structure|Interface|Enum)\b""",
-        RegexOption.IGNORE_CASE
-    )
 
-    // Sub / Function / Property with optional signature. The params group is
-    // greedy so nested parens (`IEnumerable(Of T)`) resolve to the outer `)`.
-    private val MEMBER_METHODLIKE = Regex(
-        """^\s*(?:(?:Public|Private|Friend|Protected|Protected\s+Friend|Friend\s+Protected|Shared|Overrides|Overridable|Overloads|Async|Iterator|MustOverride|NotOverridable|Shadows|Default|ReadOnly|WriteOnly|Partial|Static)\s+)*(Sub|Function|Property|Operator)\s+(\w+|New)(\s*\(.*\))?(?:\s+As\s+([\w\.\(\)\,\s]+?))?\s*(?:'.*)?$""",
+    // Sub / Function / Property with an optional signature. The params group
+    // is greedy so a nested pair such as IEnumerable of T inside the arg list
+    // resolves to the outer closing paren.
+    private val MEMBER_METHOD_LIKE = Regex(
+        """^\s*(?:(?:Public|Private|Friend|Protected|Protected\s+Friend|Friend\s+Protected|Shared|Overrides|Overridable|Overloads|Async|Iterator|MustOverride|NotOverridable|Shadows|Default|ReadOnly|WriteOnly|Partial|Static)\s+)*(Sub|Function|Property|Operator)\s+(\w+|New)(\s*\(.*\))?(?:\s+As\s+([\w.(),\s]+?))?\s*(?:'.*)?$""",
         RegexOption.IGNORE_CASE
     )
 
     // Event MyEvent(ByVal ...) / Event MyEvent As EventHandler
     private val MEMBER_EVENT = Regex(
-        """^\s*(?:(?:Public|Private|Friend|Protected|Protected\s+Friend|Friend\s+Protected|Shared|Shadows|Custom)\s+)*Event\s+(\w+)(\s*\(.*\))?(?:\s+As\s+([\w\.]+))?""",
+        """^\s*(?:(?:Public|Private|Friend|Protected|Protected\s+Friend|Friend\s+Protected|Shared|Shadows|Custom)\s+)*Event\s+(\w+)(\s*\(.*\))?(?:\s+As\s+([\w.]+))?""",
         RegexOption.IGNORE_CASE
     )
 
@@ -85,9 +79,10 @@ object VbParser {
     // Dim / Const / Private Foo As Bar - field-ish declarations at type scope.
     // At least one leading modifier is required, so plain body statements are
     // not swept up. Const and Dim work as either modifier or opener.
-    private val FIELD_MODIFIER = "(?:Public|Private|Friend|Protected|Protected\\s+Friend|Friend\\s+Protected|Shared|ReadOnly|Shadows|WithEvents|Static|Dim|Const)"
+    private const val FIELD_MODIFIER =
+        "(?:Public|Private|Friend|Protected|Protected\\s+Friend|Friend\\s+Protected|Shared|ReadOnly|Shadows|WithEvents|Static|Dim|Const)"
     private val MEMBER_FIELD = Regex(
-        """^\s*(?:$FIELD_MODIFIER\s+)+(\w+)(?:\s*,\s*\w+)*(?:\s+As\s+([\w\.\(\)\,\s]+?))?(?:\s*=.*)?$""",
+        """^\s*(?:$FIELD_MODIFIER\s+)+(\w+)(?:\s*,\s*\w+)*(?:\s+As\s+([\w.(),\s]+?))?(?:\s*=.*)?$""",
         RegexOption.IGNORE_CASE
     )
 
@@ -114,9 +109,8 @@ object VbParser {
         var methodDepth = 0
 
         for ((i, joined) in logical) {
-            val raw = joined
-            val line = stripInlineComment(raw)
-            if (line.isBlank() || COMMENT_LINE.containsMatchIn(raw)) continue
+            val line = stripInlineComment(joined)
+            if (line.isBlank() || COMMENT_LINE.containsMatchIn(joined)) continue
 
             val nsBegin = NAMESPACE_BEGIN.find(line)
             if (nsBegin != null) {
@@ -138,7 +132,7 @@ object VbParser {
                     "class", "module", "structure", "interface", "enum" -> {
                         val closed = typeStack.removeLastOrNull()
                         if (closed != null) {
-                            val node = closed.build(endLine = i)
+                            val node = closed.build()
                             val parent = typeStack.lastOrNull()
                             if (parent != null) parent.nested += node else topTypes += node
                         }
@@ -159,8 +153,8 @@ object VbParser {
             val currentType = typeStack.lastOrNull()
 
             if (currentType?.kind == "Enum" && methodDepth == 0) {
-                val raw = line.trim().substringBefore('=').substringBefore(' ').trim()
-                val enumName = raw.trim().trim('[', ']')
+                val head = line.trim().substringBefore('=').substringBefore(' ').trim()
+                val enumName = head.trim('[', ']')
                 if (enumName.isNotEmpty() && enumName.matches(Regex("\\w+"))) {
                     currentType.members += MemberNode("EnumValue", enumName, enumName, i)
                 }
@@ -169,7 +163,7 @@ object VbParser {
 
             if (methodDepth != 0) continue
 
-            val method = MEMBER_METHODLIKE.find(line)
+            val method = MEMBER_METHOD_LIKE.find(line)
             if (method != null) {
                 val kind = normalizeKind(method.groupValues[1])
                 val rawName = method.groupValues[2]
@@ -199,11 +193,11 @@ object VbParser {
                 continue
             }
 
-            val decl = MEMBER_DECLARE.find(line)
-            if (decl != null) {
-                val kind = normalizeKind(decl.groupValues[1])
-                val name = decl.groupValues[2]
-                val params = decl.groupValues[3].trim()
+            val declare = MEMBER_DECLARE.find(line)
+            if (declare != null) {
+                val kind = normalizeKind(declare.groupValues[1])
+                val name = declare.groupValues[2]
+                val params = declare.groupValues[3].trim()
                 val node = MemberNode(kind, name, name + params, i)
                 if (currentType != null) currentType.members += node else fileLevel += node
                 continue
@@ -223,7 +217,7 @@ object VbParser {
         // Close any unterminated types so the outline still shows.
         while (typeStack.isNotEmpty()) {
             val closed = typeStack.removeLast()
-            val node = closed.build(endLine = physical.size - 1)
+            val node = closed.build()
             val parent = typeStack.lastOrNull()
             if (parent != null) parent.nested += node else topTypes += node
         }
@@ -325,7 +319,7 @@ object VbParser {
     ) {
         val members = mutableListOf<MemberNode>()
         val nested = mutableListOf<TypeNode>()
-        fun build(endLine: Int): TypeNode =
-            TypeNode(kind, name, qualifiedName, startLine, endLine, members.toList(), nested.toList())
+        fun build(): TypeNode =
+            TypeNode(kind, name, qualifiedName, startLine, members.toList(), nested.toList())
     }
 }
