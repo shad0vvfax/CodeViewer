@@ -2,6 +2,7 @@ package com.vbviewer
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -14,7 +15,6 @@ import android.view.View
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.widget.NestedScrollView
 import androidx.lifecycle.lifecycleScope
 import com.vbviewer.databinding.ActivityViewerBinding
 import kotlinx.coroutines.Dispatchers
@@ -41,25 +41,19 @@ class ViewerActivity : AppCompatActivity() {
         val title = intent.getStringExtra(EXTRA_TITLE) ?: "VB File"
         supportActionBar?.title = title
 
-        binding.code.viewTreeObserver.addOnGlobalLayoutListener {
-            if (pendingScrollLine != null) {
-                scrollToLine(pendingScrollLine!!)
-                pendingScrollLine = null
-            }
-        }
-
         loadAsync()
     }
 
     private fun loadAsync() {
         showLoading(R.string.loading_reading)
+        val palette = if (isNightMode()) VbHighlighter.Palette.DARK else VbHighlighter.Palette.LIGHT
         lifecycleScope.launch {
             val outcome = withContext(Dispatchers.IO) {
                 val text = loadPayload() ?: return@withContext LoadOutcome.Failure
                 setStage(R.string.loading_parsing)
                 val parsed = VbParser.parse(text)
                 setStage(R.string.loading_highlighting)
-                val highlighted = VbHighlighter.highlight(text)
+                val highlighted = VbHighlighter.highlight(text, palette)
                 LoadOutcome.Success(parsed, highlighted)
             }
             when (outcome) {
@@ -67,6 +61,11 @@ class ViewerActivity : AppCompatActivity() {
                 LoadOutcome.Failure -> onLoadFailed()
             }
         }
+    }
+
+    private fun isNightMode(): Boolean {
+        val mode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        return mode == Configuration.UI_MODE_NIGHT_YES
     }
 
     private fun onLoaded(outcome: LoadOutcome.Success) {
@@ -212,30 +211,39 @@ class ViewerActivity : AppCompatActivity() {
 
     // ---- scroll & highlight -----------------------------------------------
 
-    private var pendingScrollLine: Int? = null
     private var currentHighlight: BackgroundColorSpan? = null
 
     private fun scrollToLine(line: Int) {
         val tv = binding.code
+        // If layout isn't measured yet, wait for the next layout pass.
         val layout: Layout? = tv.layout
         if (layout == null) {
-            pendingScrollLine = line
+            tv.post { scrollToLine(line) }
             return
         }
-        val safeLine = line.coerceIn(0, layout.lineCount - 1)
+        val safeLine = line.coerceIn(0, (layout.lineCount - 1).coerceAtLeast(0))
         val y = layout.getLineTop(safeLine)
-        val scroller = binding.codeScroll as NestedScrollView
-        scroller.post { scroller.smoothScrollTo(0, y) }
+
+        // Steal focus back so no descendant TextView selection cursor makes
+        // the NestedScrollView bounce back to the previous position, and
+        // snap-scroll (no animation) so nothing races with focus events.
+        binding.codeScroll.requestFocus()
+        binding.codeScroll.scrollTo(0, y)
+        binding.codeHScroll.scrollTo(0, 0)
 
         val start = layout.getLineStart(safeLine)
         val end = layout.getLineEnd(safeLine)
         val spannable = tv.text as? Spannable ?: return
         currentHighlight?.let { spannable.removeSpan(it) }
-        val span = BackgroundColorSpan(0x33FFC800.toInt())
+        val flashColor = if (isNightMode()) 0x66FFC800.toInt() else 0x44FFC800.toInt()
+        val span = BackgroundColorSpan(flashColor)
         spannable.setSpan(span, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         currentHighlight = span
         tv.postDelayed({
-            currentHighlight?.let { spannable.removeSpan(it); if (currentHighlight === it) currentHighlight = null }
+            currentHighlight?.let {
+                spannable.removeSpan(it)
+                if (currentHighlight === it) currentHighlight = null
+            }
         }, 1400)
     }
 

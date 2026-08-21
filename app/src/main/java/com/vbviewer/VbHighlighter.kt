@@ -1,6 +1,5 @@
 package com.vbviewer
 
-import android.graphics.Color
 import android.text.Spannable
 import android.text.SpannableString
 import android.text.style.ForegroundColorSpan
@@ -8,19 +7,39 @@ import android.text.style.StyleSpan
 
 /**
  * Very small Visual Basic syntax colorizer that mirrors Visual Studio's
- * default light theme (blue keywords, brick strings, green comments,
- * teal types). Returned as a Spannable so it can drop straight into a
- * TextView.
+ * default themes. Callers pass a Palette so the same code can render on
+ * a light or dark background - the DARK palette follows VS Code's
+ * "Dark+" defaults, the LIGHT palette follows the classic VS light theme.
  */
 object VbHighlighter {
 
-    // Colors chosen to sit well on both light and dark theme backgrounds.
-    private const val KEYWORD = 0xFF0000FF.toInt()
-    private const val STRING = 0xFFA31515.toInt()
-    private const val COMMENT = 0xFF008000.toInt()
-    private const val TYPE = 0xFF267F99.toInt()
-    private const val PREPROC = 0xFF808080.toInt()
-    private const val NUMBER = 0xFF098658.toInt()
+    data class Palette(
+        val keyword: Int,
+        val string: Int,
+        val comment: Int,
+        val type: Int,
+        val preproc: Int,
+        val number: Int,
+    ) {
+        companion object {
+            val LIGHT = Palette(
+                keyword = 0xFF0000FF.toInt(),
+                string  = 0xFFA31515.toInt(),
+                comment = 0xFF008000.toInt(),
+                type    = 0xFF267F99.toInt(),
+                preproc = 0xFF808080.toInt(),
+                number  = 0xFF098658.toInt(),
+            )
+            val DARK = Palette(
+                keyword = 0xFF569CD6.toInt(),
+                string  = 0xFFCE9178.toInt(),
+                comment = 0xFF6A9955.toInt(),
+                type    = 0xFF4EC9B0.toInt(),
+                preproc = 0xFF9B9B9B.toInt(),
+                number  = 0xFFB5CEA8.toInt(),
+            )
+        }
+    }
 
     private val KEYWORDS = setOf(
         "AddHandler","AddressOf","Alias","And","AndAlso","As","Async","Await","Boolean","ByRef","Byte","ByVal",
@@ -45,15 +64,16 @@ object VbHighlighter {
         "SByte","Short","Single","String","UInteger","ULong","UShort","Variant"
     ).map { it.lowercase() }.toHashSet()
 
-    // Any [A-Z]\w*  is treated as a type-like identifier (VS colors PascalCase
-    // identifiers that follow "As" / "Inherits" / "Implements" this way, and
-    // over a whole file this is a good enough proxy).
-    private val TYPE_FOLLOWERS = Regex("""\b(As|Inherits|Implements|Of|Is|IsNot|New|GetType|TryCast|DirectCast|CType)\s+([\w.]+)""", RegexOption.IGNORE_CASE)
-
-    private val NUMBER_RE = Regex("""\b(?:&H[0-9A-Fa-f]+|&O[0-7]+|&B[01]+|\d+(?:\.\d+)?(?:[EeDd][+-]?\d+)?)[LlDdFfRr!#%@]?\b""")
+    private val TYPE_FOLLOWERS = Regex(
+        """\b(As|Inherits|Implements|Of|Is|IsNot|New|GetType|TryCast|DirectCast|CType)\s+([\w.]+)""",
+        RegexOption.IGNORE_CASE
+    )
+    private val NUMBER_RE = Regex(
+        """\b(?:&H[0-9A-Fa-f]+|&O[0-7]+|&B[01]+|\d+(?:\.\d+)?(?:[EeDd][+-]?\d+)?)[LlDdFfRr!#%@]?\b"""
+    )
     private val WORD_RE = Regex("""[A-Za-z_][\w]*""")
 
-    fun highlight(src: CharSequence): Spannable {
+    fun highlight(src: CharSequence, palette: Palette = Palette.LIGHT): Spannable {
         val out = SpannableString(src)
         val text = src.toString()
 
@@ -64,7 +84,7 @@ object VbHighlighter {
             when {
                 c == '\'' -> {
                     val end = text.indexOf('\n', i).let { if (it < 0) n else it }
-                    paint(out, i, end, COMMENT)
+                    paint(out, i, end, palette.comment)
                     i = end
                 }
                 c == '"' -> {
@@ -77,51 +97,50 @@ object VbHighlighter {
                         if (text[j] == '\n') break
                         j++
                     }
-                    paint(out, i, j, STRING)
+                    paint(out, i, j, palette.string)
                     i = j
                 }
                 c == '#' && isDirectiveStart(text, i) -> {
                     val end = text.indexOf('\n', i).let { if (it < 0) n else it }
-                    paint(out, i, end, PREPROC)
+                    paint(out, i, end, palette.preproc)
                     i = end
                 }
                 else -> i++
             }
         }
 
-        // Match REM ... comments (whole-line, no leading code).
         val remRe = Regex("""(?m)^\s*REM\b.*$""", RegexOption.IGNORE_CASE)
-        for (m in remRe.findAll(text)) paint(out, m.range.first, m.range.last + 1, COMMENT)
+        for (m in remRe.findAll(text)) paint(out, m.range.first, m.range.last + 1, palette.comment)
 
         for (m in NUMBER_RE.findAll(text)) {
-            if (isInSpan(out, m.range.first, STRING) || isInSpan(out, m.range.first, COMMENT)) continue
-            paint(out, m.range.first, m.range.last + 1, NUMBER)
+            if (isInSpan(out, m.range.first, palette.string) || isInSpan(out, m.range.first, palette.comment)) continue
+            paint(out, m.range.first, m.range.last + 1, palette.number)
         }
 
         for (m in WORD_RE.findAll(text)) {
             val start = m.range.first
-            if (isInSpan(out, start, STRING) || isInSpan(out, start, COMMENT) || isInSpan(out, start, PREPROC)) continue
+            if (isInSpan(out, start, palette.string) ||
+                isInSpan(out, start, palette.comment) ||
+                isInSpan(out, start, palette.preproc)) continue
             val word = m.value
             val lc = word.lowercase()
             if (lc in KEYWORDS_LC) {
-                paint(out, start, m.range.last + 1, KEYWORD, bold = true)
+                paint(out, start, m.range.last + 1, palette.keyword)
             } else if (lc in BUILT_IN_TYPES) {
-                paint(out, start, m.range.last + 1, TYPE)
+                paint(out, start, m.range.last + 1, palette.type)
             }
         }
 
         for (m in TYPE_FOLLOWERS.findAll(text)) {
             val g = m.groups[2] ?: continue
-            if (isInSpan(out, g.range.first, STRING) || isInSpan(out, g.range.first, COMMENT)) continue
-            paint(out, g.range.first, g.range.last + 1, TYPE)
+            if (isInSpan(out, g.range.first, palette.string) || isInSpan(out, g.range.first, palette.comment)) continue
+            paint(out, g.range.first, g.range.last + 1, palette.type)
         }
 
         return out
     }
 
     private fun isDirectiveStart(text: String, i: Int): Boolean {
-        // Only treat '#' as a preprocessor line if it is the first non-whitespace
-        // character on its line - avoids painting Type# suffixes.
         var k = i - 1
         while (k >= 0) {
             val ch = text[k]
