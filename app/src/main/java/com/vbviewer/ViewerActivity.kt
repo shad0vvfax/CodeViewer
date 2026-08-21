@@ -3,17 +3,23 @@ package com.vbviewer
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.text.Layout
 import android.text.Spannable
+import android.text.Spanned
 import android.text.style.BackgroundColorSpan
 import android.view.View
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.NestedScrollView
+import androidx.lifecycle.lifecycleScope
 import com.vbviewer.databinding.ActivityViewerBinding
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.BufferedReader
 import java.io.InputStreamReader
 
@@ -22,6 +28,7 @@ class ViewerActivity : AppCompatActivity() {
     private lateinit var binding: ActivityViewerBinding
 
     private var parse: VbParser.ParseResult = VbParser.ParseResult(emptyList(), emptyList())
+    private var typeItems: List<TypeEntry> = emptyList()
     private var suppressSpinnerEvents = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -34,38 +41,92 @@ class ViewerActivity : AppCompatActivity() {
         val title = intent.getStringExtra(EXTRA_TITLE) ?: "VB File"
         supportActionBar?.title = title
 
-        val text = loadPayload() ?: run {
-            binding.code.text = getString(R.string.load_failed)
-            return
-        }
-
-        parse = VbParser.parse(text)
-        binding.code.setText(VbHighlighter.highlight(text), android.widget.TextView.BufferType.SPANNABLE)
-
-        setupTypeSpinner()
-        setupMemberSpinner(initial = true)
-
         binding.code.viewTreeObserver.addOnGlobalLayoutListener {
-            // Ensure the first-time selection scrolls once the layout is measured.
             if (pendingScrollLine != null) {
                 scrollToLine(pendingScrollLine!!)
                 pendingScrollLine = null
             }
         }
+
+        loadAsync()
+    }
+
+    private fun loadAsync() {
+        showLoading(R.string.loading_reading)
+        lifecycleScope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                val text = loadPayload() ?: return@withContext LoadOutcome.Failure
+                setStage(R.string.loading_parsing)
+                val parsed = VbParser.parse(text)
+                setStage(R.string.loading_highlighting)
+                val highlighted = VbHighlighter.highlight(text)
+                LoadOutcome.Success(parsed, highlighted)
+            }
+            when (outcome) {
+                is LoadOutcome.Success -> onLoaded(outcome)
+                LoadOutcome.Failure -> onLoadFailed()
+            }
+        }
+    }
+
+    private fun onLoaded(outcome: LoadOutcome.Success) {
+        parse = outcome.parse
+        typeItems = buildTypeItems(parse)
+        binding.code.setText(outcome.highlighted, android.widget.TextView.BufferType.SPANNABLE)
+        setupTypeSpinner()
+        setupMemberSpinner()
+        hideLoading()
+    }
+
+    private fun onLoadFailed() {
+        binding.code.text = getString(R.string.load_failed)
+        hideLoading()
+    }
+
+    // ---- loading overlay --------------------------------------------------
+
+    private fun showLoading(stageRes: Int) {
+        binding.loadingOverlay.visibility = View.VISIBLE
+        binding.loadingLabel.setText(stageRes)
+    }
+
+    private suspend fun setStage(stageRes: Int) {
+        withContext(Dispatchers.Main) { binding.loadingLabel.setText(stageRes) }
+    }
+
+    private fun hideLoading() {
+        binding.loadingOverlay.animate()
+            .alpha(0f)
+            .setDuration(150)
+            .withEndAction {
+                binding.loadingOverlay.visibility = View.GONE
+                binding.loadingOverlay.alpha = 1f
+            }
+            .start()
     }
 
     // ---- payload loading --------------------------------------------------
 
     private fun loadPayload(): String? {
         intent.getStringExtra(EXTRA_TEXT)?.let { return it }
-        val uri: Uri? = intent.getParcelableExtra(EXTRA_URI) ?: intent.data
+        val uri: Uri? = extractUri(intent) ?: intent.data
         uri ?: return null
-        supportActionBar?.title = queryDisplayName(uri) ?: uri.lastPathSegment ?: "VB File"
+        val displayName = queryDisplayName(uri) ?: uri.lastPathSegment ?: "VB File"
+        runOnUiThread { supportActionBar?.title = displayName }
         return runCatching {
             contentResolver.openInputStream(uri)?.use { input ->
                 BufferedReader(InputStreamReader(input, Charsets.UTF_8)).readText()
             }
         }.getOrNull()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun extractUri(intent: Intent): Uri? {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(EXTRA_URI, Uri::class.java)
+        } else {
+            intent.getParcelableExtra(EXTRA_URI)
+        }
     }
 
     private fun queryDisplayName(uri: Uri): String? {
@@ -78,13 +139,11 @@ class ViewerActivity : AppCompatActivity() {
 
     // ---- dropdowns --------------------------------------------------------
 
-    private val typeItems: List<TypeEntry> by lazy {
+    private fun buildTypeItems(p: VbParser.ParseResult): List<TypeEntry> {
         val list = mutableListOf<TypeEntry>()
-        if (parse.fileLevel.isNotEmpty() || parse.types.isEmpty()) {
-            list += TypeEntry.FileLevel
-        }
-        for (t in parse.types) list += TypeEntry.Real(t)
-        list
+        if (p.fileLevel.isNotEmpty() || p.types.isEmpty()) list += TypeEntry.FileLevel
+        for (t in p.types) list += TypeEntry.Real(t)
+        return list
     }
 
     private fun setupTypeSpinner() {
@@ -104,7 +163,7 @@ class ViewerActivity : AppCompatActivity() {
         }
     }
 
-    private fun setupMemberSpinner(initial: Boolean = false) {
+    private fun setupMemberSpinner() {
         val entry = typeItems.getOrNull(binding.typeSpinner.selectedItemPosition)
             ?: TypeEntry.FileLevel
         val members = when (entry) {
@@ -132,9 +191,6 @@ class ViewerActivity : AppCompatActivity() {
                 scrollToLine(member.line)
             }
             override fun onNothingSelected(parent: AdapterView<*>) { }
-        }
-        if (initial) {
-            // No auto-scroll on first open.
         }
     }
 
@@ -171,20 +227,19 @@ class ViewerActivity : AppCompatActivity() {
         val scroller = binding.codeScroll as NestedScrollView
         scroller.post { scroller.smoothScrollTo(0, y) }
 
-        // Flash the target line so the user knows where they landed.
         val start = layout.getLineStart(safeLine)
         val end = layout.getLineEnd(safeLine)
         val spannable = tv.text as? Spannable ?: return
         currentHighlight?.let { spannable.removeSpan(it) }
         val span = BackgroundColorSpan(0x33FFC800.toInt())
-        spannable.setSpan(span, start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        spannable.setSpan(span, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         currentHighlight = span
         tv.postDelayed({
             currentHighlight?.let { spannable.removeSpan(it); if (currentHighlight === it) currentHighlight = null }
         }, 1400)
     }
 
-    // ---- type entries -----------------------------------------------------
+    // ---- types ------------------------------------------------------------
 
     private sealed class TypeEntry {
         object FileLevel : TypeEntry()
@@ -203,6 +258,11 @@ class ViewerActivity : AppCompatActivity() {
             "Enum" -> "▧"
             else -> "◆"
         }
+    }
+
+    private sealed class LoadOutcome {
+        data class Success(val parse: VbParser.ParseResult, val highlighted: CharSequence) : LoadOutcome()
+        data object Failure : LoadOutcome()
     }
 
     companion object {
