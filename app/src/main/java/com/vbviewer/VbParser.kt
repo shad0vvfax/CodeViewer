@@ -90,9 +90,13 @@ object VbParser {
     // Block-ending tokens we track so we can tell when a Sub/Function ends
     // and when to close the current type. Includes Get/Set/AddHandler/
     // RemoveHandler/RaiseEvent so full properties and custom events
-    // release their body-depth cleanly.
+    // release their body-depth cleanly. The `\s*$` tail is important:
+    // multi-line lambdas passed as arguments (`Func(Function(x) ...
+    // End Function)`) also carry an `End Function`, but not at end of
+    // line - anchoring to $ keeps lambda closers from decrementing
+    // methodDepth in the middle of the real enclosing method.
     private val BLOCK_END = Regex(
-        """^\s*End\s+(Sub|Function|Property|Operator|Event|Get|Set|AddHandler|RemoveHandler|RaiseEvent|Class|Module|Structure|Interface|Enum|Namespace)\b""",
+        """^\s*End\s+(Sub|Function|Property|Operator|Event|Get|Set|AddHandler|RemoveHandler|RaiseEvent|Class|Module|Structure|Interface|Enum|Namespace)\s*$""",
         RegexOption.IGNORE_CASE
     )
 

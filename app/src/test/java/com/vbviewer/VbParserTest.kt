@@ -161,6 +161,29 @@ class VbParserTest {
     }
 
     @Test
+    fun multiLineLambdaEndDoesNotEscapeEnclosingMethod() {
+        val src = """
+            Public Class C
+                Public Sub Big()
+                    Dim n As Integer = items.FirstOrDefault(
+                        Function(x)
+                            Return x > 0
+                        End Function)
+                    Dim ShouldBeLocal As Integer = 5
+                    Const LOCAL_CONST As Integer = 7
+                End Sub
+            End Class
+        """.trimIndent()
+        val c = VbParser.parse(src).types.first()
+        val fieldNames = c.members.filter { it.kind == "Field" }.map { it.name }
+        assertTrue(
+            "no local Dim / Const should be a field, got $fieldNames",
+            "ShouldBeLocal" !in fieldNames && "LOCAL_CONST" !in fieldNames && "n" !in fieldNames
+        )
+        assertTrue("Big should still be captured", c.members.any { it.name == "Big" })
+    }
+
+    @Test
     fun autoPropertiesDoNotSwallowFollowingMembers() {
         val src = """
             Public Class Result
