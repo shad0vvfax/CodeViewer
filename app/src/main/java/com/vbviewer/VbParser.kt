@@ -314,14 +314,43 @@ object VbParser {
     private fun endsWithLineContinuation(sb: CharSequence): Boolean {
         val stripped = stripInlineComment(sb.toString()).trimEnd()
         if (stripped.isEmpty()) return false
-        val last = stripped.last()
         // Explicit VB continuation: trailing " _"
-        if (last == '_') {
-            return stripped.length == 1 || stripped[stripped.length - 2].isWhitespace()
+        val last = stripped.last()
+        if (last == '_' && (stripped.length == 1 || stripped[stripped.length - 2].isWhitespace())) {
+            return true
         }
-        // Implicit continuation (VB.NET 2010+): a line broken after one of
-        // these tokens automatically continues on the next line.
-        return last == ',' || last == '(' || last == '{' || last == '['
+        // Implicit continuation (VB.NET 2010+): a paren / bracket / brace
+        // opened on the accumulated line has not been closed yet, so
+        // whatever comes next is still part of the same statement. This
+        // also naturally handles the "close-bracket-on-next-line" case
+        // that a trailing-char check would miss (e.g. `= 0<newline>)`).
+        return netBracketBalance(stripped) > 0
+    }
+
+    /**
+     * Count unmatched `(`, `[`, `{` on the given text. Characters inside
+     * a double-quoted string do not count.
+     */
+    private fun netBracketBalance(text: String): Int {
+        var balance = 0
+        var inStr = false
+        var i = 0
+        while (i < text.length) {
+            val c = text[i]
+            when {
+                c == '"' -> {
+                    // Doubled quotes are an escaped quote inside a string.
+                    if (inStr && i + 1 < text.length && text[i + 1] == '"') { i++ }
+                    else inStr = !inStr
+                }
+                !inStr -> when (c) {
+                    '(', '{', '[' -> balance++
+                    ')', '}', ']' -> balance--
+                }
+            }
+            i++
+        }
+        return balance
     }
 
     private fun trimTrailingContinuation(sb: StringBuilder) {

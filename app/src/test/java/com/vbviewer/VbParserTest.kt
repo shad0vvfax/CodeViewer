@@ -235,6 +235,31 @@ class VbParserTest {
     }
 
     @Test
+    fun signatureClosingParenOnItsOwnLine() {
+        // Real-world VB.NET pattern: last parameter has no trailing comma,
+        // then the closing ")" and return type sit on their own line.
+        // A trailing-char continuation check misses this because the last
+        // real-content line ends with the initialiser value (e.g. "0").
+        val src = """
+            Public Class C
+                Public Function MMLoadForwarderTable(processId As Integer,
+                                                     dllName As String,
+                                                     Optional preferBitness As Integer = 0
+                                                     ) As Dictionary(Of String, String)
+                    Dim map As New Dictionary(Of String, String)
+                    Return map
+                End Function
+            End Class
+        """.trimIndent()
+        val c = VbParser.parse(src).types.first()
+        val fn = c.members.firstOrNull { it.name == "MMLoadForwarderTable" }
+        assertTrue("expected MMLoadForwarderTable to be captured, got ${c.members}", fn != null)
+        // And the local `Dim map` inside must NOT show up as a field.
+        assertTrue("map should not be a field, got ${c.members}",
+            c.members.none { it.kind == "Field" && it.name == "map" })
+    }
+
+    @Test
     fun implicitLineContinuationAfterComma() {
         val src = """
             Public Module M
