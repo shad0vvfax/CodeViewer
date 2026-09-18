@@ -20,7 +20,7 @@ object AsmParser : CodeParser {
 
     private val NASM_SECTION = Regex(
         """^\s*(?:section|segment)\s+([.\w"@$?]+)""",
-        RegexOption.IGNORE_CASE
+        RegexOption.IGNORE_CASE,
     )
     // Microsoft MASM's simplified-segment shortcuts: .CODE, .DATA, .CONST,
     // .BSS, .STACK, .DATA?, .FARDATA, .FARDATA?
@@ -108,7 +108,7 @@ object AsmParser : CodeParser {
         """^\s*([A-Za-z_.@$?][\w.@$?]*)\s*=(?!=)\s*\S"""
     )
     private val NASM_DEFINE = Regex(
-        """^\s*%(?:i)?define\s+(\w+)""",
+        """^\s*%i?define\s+(\w+)""",
         RegexOption.IGNORE_CASE
     )
 
@@ -138,7 +138,7 @@ object AsmParser : CodeParser {
             if (line.isBlank()) continue
 
             // -------- section / segment (only outside macros/structs) --------
-            if (macroDepth == 0 && structDepth == 0) {
+            if ((macroDepth == 0) && (structDepth == 0)) {
                 val nsec = NASM_SECTION.find(line)
                 if (nsec != null) {
                     val name = nsec.groupValues[1].trim('"')
@@ -297,10 +297,10 @@ object AsmParser : CodeParser {
         var inDouble = false
         while (i < raw.length) {
             val c = raw[i]
-            when {
-                c == '\'' && !inDouble -> { inSingle = !inSingle; sb.append(c) }
-                c == '"' && !inSingle -> { inDouble = !inDouble; sb.append(c) }
-                c == ';' && !inSingle && !inDouble -> break
+            when (c) {
+                '\'' -> if (!inDouble) { inSingle = !inSingle; sb.append(c) } else sb.append(c)
+                '"' -> if (!inSingle) { inDouble = !inDouble; sb.append(c) } else sb.append(c)
+                ';' -> if (!inSingle && !inDouble) break else sb.append(c)
                 else -> sb.append(c)
             }
             i++

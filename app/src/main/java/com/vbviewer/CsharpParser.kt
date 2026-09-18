@@ -21,7 +21,7 @@ object CsharpParser : CodeParser {
     private const val TYPE_MOD =
         "(?:public|private|protected|internal|static|abstract|sealed|partial|new|unsafe|readonly|ref|file)"
     private val TYPE_BEGIN = Regex(
-        """^\s*(?:\[[^]]*]\s*)*(?:$TYPE_MOD\s+)*(class|struct|interface|enum|record\s+class|record\s+struct|record)\s+(\w+)(?:\s*<[^>]+>)?"""
+        """^\s*(?:\[[^]]*]\s*)*(?:$TYPE_MOD\s+)*(class|struct|interface|enum|record\s+class|record\s+struct|record)\s+(\w+)(?:\s*<[^>]+>)?""",
     )
 
     private const val MEMBER_MOD =
@@ -112,7 +112,7 @@ object CsharpParser : CodeParser {
         }
 
         val insideTypeBody = topScope == ScopeKind.TYPE
-        if (!insideTypeBody || state.pendingScope != null) return
+        if (!insideTypeBody || (state.pendingScope != null)) return
 
         val currentType = state.typeStack.lastOrNull() ?: return
 
@@ -213,8 +213,7 @@ object CsharpParser : CodeParser {
                         pendingScope = null
                     }
                     '}' -> {
-                        val closed = scopeStack.removeLastOrNull()
-                        when (closed) {
+                        when (scopeStack.removeLastOrNull()) {
                             ScopeKind.TYPE -> closeTopType()
                             ScopeKind.NAMESPACE -> {
                                 if (namespaceStack.isNotEmpty()) namespaceStack.removeLast()
@@ -271,7 +270,7 @@ object CsharpParser : CodeParser {
     ): String {
         val ns = namespaces.joinToString(".")
         val outer = typeStack.joinToString(".") { it.name }
-        return listOf(ns, outer, leaf).filter { it.isNotEmpty() }.joinToString(".")
+        return listOf(ns, outer, leaf).asSequence().filter { it.isNotEmpty() }.joinToString(".")
     }
 
     // ---- string / comment stripping ---------------------------------------

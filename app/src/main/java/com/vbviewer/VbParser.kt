@@ -20,7 +20,7 @@ object VbParser : CodeParser {
 
     private val NAMESPACE_BEGIN = Regex(
         """^\s*Namespace\s+([\w.]+)\s*$""",
-        RegexOption.IGNORE_CASE
+        RegexOption.IGNORE_CASE,
     )
     private val NAMESPACE_END = Regex("""^\s*End\s+Namespace\b""", RegexOption.IGNORE_CASE)
 
@@ -113,8 +113,7 @@ object VbParser : CodeParser {
 
             val blockEnd = BLOCK_END.find(line)
             if (blockEnd != null) {
-                val what = blockEnd.groupValues[1].lowercase()
-                when (what) {
+                when (blockEnd.groupValues[1].lowercase()) {
                     "sub", "function", "operator",
                     "get", "set", "addhandler", "removehandler", "raiseevent" -> {
                         if (methodDepth > 0) methodDepth--
@@ -155,7 +154,7 @@ object VbParser : CodeParser {
 
             val currentType = typeStack.lastOrNull()
 
-            if (currentType?.kind == "Enum" && methodDepth == 0) {
+            if ((currentType?.kind == "Enum") && (methodDepth == 0)) {
                 val head = line.trim().substringBefore('=').substringBefore(' ').trim()
                 val enumName = head.trim('[', ']')
                 if (enumName.isNotEmpty() && enumName.matches(Regex("\\w+"))) {
@@ -256,7 +255,7 @@ object VbParser : CodeParser {
     ): String {
         val ns = namespaces.joinToString(".")
         val outer = typeStack.joinToString(".") { it.name }
-        return listOf(ns, outer, leaf).filter { it.isNotEmpty() }.joinToString(".")
+        return listOf(ns, outer, leaf).asSequence().filter { it.isNotEmpty() }.joinToString(".")
     }
 
     /**
