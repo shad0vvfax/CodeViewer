@@ -64,7 +64,8 @@ To add a new language: add an entry to `Language`, implement a
 
 Open the project in Android Studio (Giraffe or newer). It uses:
 
-- Android Gradle Plugin 8.7.3 (Gradle 8.9)
+- Android Gradle Plugin 8.11.1 (Gradle 9.0)
+- Kotlin 2.0.21
 - Kotlin 1.9.24
 - `compileSdk` 34, `minSdk` 24, `targetSdk` 34
 - View‑binding, Material Components
