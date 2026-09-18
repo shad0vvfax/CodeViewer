@@ -12,6 +12,7 @@ Supported languages so far:
 
 - Visual Basic .NET (`.vb`)
 - C# (`.cs`)
+- x86 / x86-64 assembly, MASM and NASM dialects (`.asm`, `.s`, `.inc`, `.nasm`, `.masm`)
 
 ## Features
 
@@ -36,10 +37,15 @@ Supported languages so far:
 | `app/src/main/java/com/vbviewer/VbHighlighter.kt` | VB.NET syntax colouriser (returns a `Spannable`). |
 | `app/src/main/java/com/vbviewer/CsharpParser.kt` | Brace‑depth structural parser for C#. |
 | `app/src/main/java/com/vbviewer/CsharpHighlighter.kt` | C# syntax colouriser. |
+| `app/src/main/java/com/vbviewer/AsmParser.kt` | Line‑based parser for MASM / NASM assembly. |
+| `app/src/main/java/com/vbviewer/AsmHighlighter.kt` | Assembly syntax colouriser (mnemonics, registers, directives). |
 | `app/src/test/java/com/vbviewer/VbParserTest.kt` | JUnit tests for the VB parser. |
 | `app/src/test/java/com/vbviewer/CsharpParserTest.kt` | JUnit tests for the C# parser. |
+| `app/src/test/java/com/vbviewer/AsmParserTest.kt` | JUnit tests for the assembly parser. |
 | `samples/Sample.vb` | A tiny VB.NET file to try it out. |
 | `samples/Sample.cs` | A tiny C# file to try it out. |
+| `samples/Sample.asm` | A tiny NASM x86-64 file to try it out. |
+| `samples/Sample-masm.asm` | A tiny MASM 32-bit file to try it out. |
 
 ## Adding another language
 

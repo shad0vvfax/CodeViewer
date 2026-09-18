@@ -263,6 +263,12 @@ class ViewerActivity : AppCompatActivity() {
             "Destructor" -> "☓"
             "Indexer" -> "▦"
             "EnumValue" -> "•"
+            "Procedure" -> "▶"
+            "Label" -> "▷"
+            "Macro" -> "◊"
+            "Struct" -> "▤"
+            "Data" -> "▪"
+            "Equ" -> "≡"
             else -> "·"
         }
         return "$icon  ${m.kind}  ${m.signature}"
@@ -301,6 +307,8 @@ class ViewerActivity : AppCompatActivity() {
             "Interface" -> "◇"
             "Enum" -> "▧"
             "Record", "RecordStruct" -> "◈"
+            "Section" -> "§"
+            "Segment" -> "▥"
             else -> "◆"
         }
     }

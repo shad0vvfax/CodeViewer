@@ -37,7 +37,11 @@ class MainActivity : AppCompatActivity() {
         binding.pasteOpen.setOnClickListener {
             val text = binding.pasteInput.text?.toString().orEmpty()
             if (text.isNotBlank()) {
-                val name = if (binding.langCs.isChecked) "Pasted.cs" else "Pasted.vb"
+                val name = when {
+                    binding.langCs.isChecked -> "Pasted.cs"
+                    binding.langAsm.isChecked -> "Pasted.asm"
+                    else -> "Pasted.vb"
+                }
                 ViewerActivity.startWithText(this, text, name)
             }
         }

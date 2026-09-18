@@ -78,6 +78,7 @@ data class Palette(
 enum class Language(val displayName: String, val extensions: Set<String>) {
     VB("Visual Basic .NET", setOf("vb")),
     CSHARP("C#", setOf("cs")),
+    ASM("x86 / x64 Assembly", setOf("asm", "s", "inc", "nasm", "masm")),
     ;
 
     companion object {
@@ -92,10 +93,12 @@ object LanguageSupport {
     fun parserFor(lang: Language): CodeParser = when (lang) {
         Language.VB -> VbParser
         Language.CSHARP -> CsharpParser
+        Language.ASM -> AsmParser
     }
 
     fun highlighterFor(lang: Language): Highlighter = when (lang) {
         Language.VB -> VbHighlighter
         Language.CSHARP -> CsharpHighlighter
+        Language.ASM -> AsmHighlighter
     }
 }

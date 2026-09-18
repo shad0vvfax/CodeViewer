@@ -30,6 +30,18 @@
                 <data android:pathPattern=".*\\.cs" />
                 <data android:pathPattern=".*\\..*\\.cs" />
                 <data android:pathPattern=".*\\..*\\..*\\.cs" />
+                <data android:pathPattern=".*\\.asm" />
+                <data android:pathPattern=".*\\..*\\.asm" />
+                <data android:pathPattern=".*\\..*\\..*\\.asm" />
+                <data android:pathPattern=".*\\.s" />
+                <data android:pathPattern=".*\\..*\\.s" />
+                <data android:pathPattern=".*\\..*\\..*\\.s" />
+                <data android:pathPattern=".*\\.inc" />
+                <data android:pathPattern=".*\\..*\\.inc" />
+                <data android:pathPattern=".*\\..*\\..*\\.inc" />
+                <data android:pathPattern=".*\\.nasm" />
+                <data android:pathPattern=".*\\..*\\.nasm" />
+                <data android:pathPattern=".*\\..*\\..*\\.nasm" />
                 <data android:host="*" />
             </intent-filter>
         </activity>
