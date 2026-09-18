@@ -21,31 +21,33 @@ object CsharpParser : CodeParser {
     private const val TYPE_MOD =
         "(?:public|private|protected|internal|static|abstract|sealed|partial|new|unsafe|readonly|ref|file)"
     private val TYPE_BEGIN = Regex(
-        """^\s*(?:\[[^\]]*\]\s*)*(?:$TYPE_MOD\s+)*(class|struct|interface|enum|record\s+class|record\s+struct|record)\s+(\w+)(?:\s*<[^>]+>)?"""
+        """^\s*(?:\[[^]]*]\s*)*(?:$TYPE_MOD\s+)*(class|struct|interface|enum|record\s+class|record\s+struct|record)\s+(\w+)(?:\s*<[^>]+>)?"""
     )
 
     private const val MEMBER_MOD =
         "(?:public|private|protected|internal|static|virtual|override|abstract|async|extern|new|sealed|unsafe|readonly|partial|volatile|const|explicit|implicit|required|file)"
 
-    // The line just has to lead with `[attrs] mods (returnType)? name<T>?(...)`;
-    // anything after the closing `)` (a where clause, `: base(..)`, `=> expr;`,
-    // a same-line `{ body }`, or nothing when the `{` is on the next line)
-    // is left for consumeBraces to sort out. The regex not anchoring to end
-    // of line is what makes same-line constructor bodies work.
+    // The line just has to lead with attrs, mods, an optional return type,
+    // a name, optional generics, and an argument list in parens. Anything
+    // after the closing paren - a where clause, a colon-base initialiser,
+    // an expression-bodied arrow, a same-line block, or nothing when the
+    // opening brace lives on the next line - is left for consumeBraces to
+    // sort out. Not anchoring to end of line is what makes same-line
+    // constructor bodies work.
     private val METHOD_LIKE = Regex(
-        """^\s*(?:\[[^\]]*\]\s*)*(?:$MEMBER_MOD\s+)*(?:(~)?([\w<>?\[\],.\s]+?)\s+)?(\w+)\s*(<[^>]+>)?\s*\(([^)]*)\)"""
+        """^\s*(?:\[[^]]*]\s*)*(?:$MEMBER_MOD\s+)*(?:(~)?([\w<>?\[\],.\s]+?)\s+)?(\w+)\s*(<[^>]+>)?\s*\(([^)]*)\)"""
     )
 
     private val PROPERTY = Regex(
-        """^\s*(?:\[[^\]]*\]\s*)*(?:$MEMBER_MOD\s+)*([\w<>?\[\],.\s]+?)\s+(this\s*\[[^\]]*\]|\w+)\s*(?:\{|=>)"""
+        """^\s*(?:\[[^]]*]\s*)*(?:$MEMBER_MOD\s+)*([\w<>?\[\],.\s]+?)\s+(this\s*\[[^]]*]|\w+)\s*(?:\{|=>)"""
     )
 
     private val FIELD = Regex(
-        """^\s*(?:\[[^\]]*\]\s*)*(?:$MEMBER_MOD\s+)*([\w<>?\[\],.\s]+?)\s+(\w+)(?:\s*,\s*\w+)*(?:\s*=[^;]*)?\s*;\s*$"""
+        """^\s*(?:\[[^]]*]\s*)*(?:$MEMBER_MOD\s+)*([\w<>?\[\],.\s]+?)\s+(\w+)(?:\s*,\s*\w+)*(?:\s*=[^;]*)?\s*;\s*$"""
     )
 
     private val EVENT = Regex(
-        """^\s*(?:\[[^\]]*\]\s*)*(?:$MEMBER_MOD\s+)*event\s+([\w<>?\[\],.\s]+?)\s+(\w+)\s*(?:\{|;|=)"""
+        """^\s*(?:\[[^]]*]\s*)*(?:$MEMBER_MOD\s+)*event\s+([\w<>?\[\],.\s]+?)\s+(\w+)\s*[{;=]"""
     )
 
     override fun parse(source: String): ParseResult {
