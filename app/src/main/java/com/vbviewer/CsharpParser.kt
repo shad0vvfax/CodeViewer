@@ -152,7 +152,7 @@ object CsharpParser : CodeParser {
                 returnType.isEmpty() && name == currentType.name -> "Constructor"
                 returnType.isEmpty() -> return@let null
                 else -> "Method"
-            } ?: return@let null
+            }
 
             val nameLabel = if (destructor) "~$name" else name
             val sig = buildString {
