@@ -61,6 +61,29 @@
                 android:fontFamily="monospace" />
         </com.google.android.material.textfield.TextInputLayout>
 
+        <RadioGroup
+            android:id="@+id/pasteLanguage"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:orientation="horizontal"
+            android:layout_marginTop="8dp">
+
+            <RadioButton
+                android:id="@+id/langVb"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/main_paste_lang_vb"
+                android:checked="true" />
+
+            <RadioButton
+                android:id="@+id/langCs"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:text="@string/main_paste_lang_cs" />
+        </RadioGroup>
+
         <com.google.android.material.button.MaterialButton
             android:id="@+id/pasteOpen"
             android:layout_width="match_parent"

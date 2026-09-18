@@ -27,6 +27,9 @@
                 <data android:pathPattern=".*\\.vb" />
                 <data android:pathPattern=".*\\..*\\.vb" />
                 <data android:pathPattern=".*\\..*\\..*\\.vb" />
+                <data android:pathPattern=".*\\.cs" />
+                <data android:pathPattern=".*\\..*\\.cs" />
+                <data android:pathPattern=".*\\..*\\..*\\.cs" />
                 <data android:host="*" />
             </intent-filter>
         </activity>

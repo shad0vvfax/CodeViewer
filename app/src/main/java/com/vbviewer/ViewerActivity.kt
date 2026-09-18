@@ -28,10 +28,11 @@ class ViewerActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityViewerBinding
 
-    private var parse: VbParser.ParseResult = VbParser.ParseResult(emptyList(), emptyList())
+    private var parse: ParseResult = ParseResult(emptyList(), emptyList())
     private var typeItems: List<TypeEntry> = emptyList()
     private var suppressSpinnerEvents = false
     private var codeAdapter: CodeLineAdapter? = null
+    private var language: Language = Language.VB
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -44,7 +45,7 @@ class ViewerActivity : AppCompatActivity() {
         binding.codeList.setHasFixedSize(true)
         binding.codeList.itemAnimator = null
 
-        val title = intent.getStringExtra(EXTRA_TITLE) ?: "VB File"
+        val title = intent.getStringExtra(EXTRA_TITLE) ?: "File"
         supportActionBar?.title = title
 
         loadAsync()
@@ -54,7 +55,7 @@ class ViewerActivity : AppCompatActivity() {
 
     private fun loadAsync() {
         showLoading(R.string.loading_reading)
-        val palette = if (isNightMode()) VbHighlighter.Palette.DARK else VbHighlighter.Palette.LIGHT
+        val palette = if (isNightMode()) Palette.DARK else Palette.LIGHT
         val textSizePx = TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_SP, 13f, resources.displayMetrics
         )
@@ -64,16 +65,19 @@ class ViewerActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             val outcome = withContext(Dispatchers.IO) {
-                val raw = loadPayload() ?: return@withContext LoadOutcome.Failure
+                val loaded = loadPayload() ?: return@withContext LoadOutcome.Failure
                 // Normalize Windows / classic-Mac line endings so line
                 // indices match between parser and per-line renderer.
-                val text = raw.replace("\r\n", "\n").replace('\r', '\n')
+                val text = loaded.text.replace("\r\n", "\n").replace('\r', '\n')
+                val lang = Language.forFilename(loaded.filename)
+                val parser = LanguageSupport.parserFor(lang)
+                val highlighter = LanguageSupport.highlighterFor(lang)
                 setStage(R.string.loading_parsing)
-                val parsed = VbParser.parse(text)
+                val parsed = parser.parse(text)
                 setStage(R.string.loading_highlighting)
-                val lines = text.split('\n').map { VbHighlighter.highlight(it, palette) }
+                val lines = text.split('\n').map { highlighter.highlight(it, palette) }
                 val maxWidthPx = measureMaxLineWidth(lines, textSizePx) + paddingPx
-                LoadOutcome.Success(parsed, lines, maxWidthPx)
+                LoadOutcome.Success(lang, parsed, lines, maxWidthPx)
             }
             when (outcome) {
                 is LoadOutcome.Success -> onLoaded(outcome)
@@ -83,6 +87,7 @@ class ViewerActivity : AppCompatActivity() {
     }
 
     private fun onLoaded(outcome: LoadOutcome.Success) {
+        language = outcome.language
         parse = outcome.parse
         typeItems = buildTypeItems(parse)
 
@@ -148,17 +153,22 @@ class ViewerActivity : AppCompatActivity() {
 
     // ---- payload loading -------------------------------------------------
 
-    private fun loadPayload(): String? {
-        intent.getStringExtra(EXTRA_TEXT)?.let { return it }
+    private data class LoadedPayload(val text: String, val filename: String?)
+
+    private fun loadPayload(): LoadedPayload? {
+        intent.getStringExtra(EXTRA_TEXT)?.let {
+            return LoadedPayload(it, intent.getStringExtra(EXTRA_TITLE))
+        }
         val uri: Uri? = extractUri(intent) ?: intent.data
         uri ?: return null
-        val displayName = queryDisplayName(uri) ?: uri.lastPathSegment ?: "VB File"
+        val displayName = queryDisplayName(uri) ?: uri.lastPathSegment ?: "File"
         runOnUiThread { supportActionBar?.title = displayName }
-        return runCatching {
+        val text = runCatching {
             contentResolver.openInputStream(uri)?.use { input ->
                 BufferedReader(InputStreamReader(input, Charsets.UTF_8)).readText()
             }
-        }.getOrNull()
+        }.getOrNull() ?: return null
+        return LoadedPayload(text, displayName)
     }
 
     @Suppress("DEPRECATION")
@@ -185,7 +195,7 @@ class ViewerActivity : AppCompatActivity() {
 
     // ---- dropdowns -------------------------------------------------------
 
-    private fun buildTypeItems(p: VbParser.ParseResult): List<TypeEntry> {
+    private fun buildTypeItems(p: ParseResult): List<TypeEntry> {
         val list = mutableListOf<TypeEntry>()
         if (p.fileLevel.isNotEmpty() || p.types.isEmpty()) list += TypeEntry.FileLevel
         for (t in p.types) list += TypeEntry.Real(t)
@@ -240,9 +250,9 @@ class ViewerActivity : AppCompatActivity() {
         }
     }
 
-    private fun memberLabel(m: VbParser.MemberNode): String {
+    private fun memberLabel(m: MemberNode): String {
         val icon = when (m.kind) {
-            "Sub" -> "◼"
+            "Sub", "Method" -> "◼"
             "Function" -> "ƒ"
             "Property" -> "◈"
             "Event" -> "⚡"
@@ -250,6 +260,8 @@ class ViewerActivity : AppCompatActivity() {
             "Declare" -> "↧"
             "Operator" -> "±"
             "Constructor" -> "★"
+            "Destructor" -> "☓"
+            "Indexer" -> "▦"
             "EnumValue" -> "•"
             else -> "·"
         }
@@ -275,7 +287,7 @@ class ViewerActivity : AppCompatActivity() {
 
     private sealed class TypeEntry {
         object FileLevel : TypeEntry()
-        data class Real(val type: VbParser.TypeNode) : TypeEntry()
+        data class Real(val type: TypeNode) : TypeEntry()
 
         fun label(): String = when (this) {
             FileLevel -> "◇  (File level)"
@@ -285,16 +297,18 @@ class ViewerActivity : AppCompatActivity() {
         private fun kindIcon(kind: String): String = when (kind) {
             "Class" -> "◆"
             "Module" -> "▣"
-            "Structure" -> "▤"
+            "Structure", "Struct" -> "▤"
             "Interface" -> "◇"
             "Enum" -> "▧"
+            "Record", "RecordStruct" -> "◈"
             else -> "◆"
         }
     }
 
     private sealed class LoadOutcome {
         data class Success(
-            val parse: VbParser.ParseResult,
+            val language: Language,
+            val parse: ParseResult,
             val lines: List<CharSequence>,
             val maxLineWidthPx: Int
         ) : LoadOutcome()

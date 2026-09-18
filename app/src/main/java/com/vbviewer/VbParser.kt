@@ -12,33 +12,7 @@ package com.vbviewer
  * a (trimmed) line, so this handles real-world files well enough for
  * navigation without pulling in a full grammar.
  */
-object VbParser {
-
-    class TypeNode(
-        val kind: String,               // "Class", "Module", "Structure", "Interface", "Enum"
-        val name: String,
-        val qualifiedName: String,      // includes namespace + nesting
-        val line: Int,                  // 0-based line index of declaration
-        val members: List<MemberNode>,
-        val nestedTypes: List<TypeNode>
-    )
-
-    data class MemberNode(
-        val kind: String,               // "Sub", "Function", "Property", "Event", "Field", "Declare", "Operator", "EnumValue", "Constructor"
-        val name: String,
-        val signature: String,          // pretty label shown in the dropdown
-        val line: Int
-    )
-
-    data class ParseResult(
-        val types: List<TypeNode>,
-        /**
-         * A synthetic "(File level)" bucket that gathers members declared
-         * outside any type - typical in Modules-less script files or in
-         * top-level VB scripts. Empty for most real files.
-         */
-        val fileLevel: List<MemberNode>
-    )
+object VbParser : CodeParser {
 
     // ---- regexes ----------------------------------------------------------
 
@@ -110,7 +84,7 @@ object VbParser {
 
     // ---- entry point ------------------------------------------------------
 
-    fun parse(source: String): ParseResult {
+    override fun parse(source: String): ParseResult {
         val physical = source.split('\n')
         val logical = joinContinuations(physical)
 

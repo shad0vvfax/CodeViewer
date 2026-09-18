@@ -1,11 +1,17 @@
 # VB Viewer
 
-An Android app for reading Visual Basic .NET (`.vb`) source files with a
-Visual‑Studio‑style navigation bar: a **Type** dropdown on the left
-(Class / Module / Structure / Interface / Enum) and a **Member** dropdown
-on the right (Sub / Function / Property / Event / Field / Enum value /
-Declare / Operator). Picking an entry scrolls the code view to that
-declaration and flashes the line so you can see where you landed.
+An Android app for reading source files with a Visual‑Studio‑style
+navigation bar: a **Type** dropdown on the left (Class / Module /
+Structure / Interface / Enum / Record) and a **Member** dropdown on
+the right (Method / Sub / Function / Property / Event / Field /
+Constructor / Enum value / …). Picking an entry scrolls the code view
+to that declaration and flashes the line so you can see where you
+landed.
+
+Supported languages so far:
+
+- Visual Basic .NET (`.vb`)
+- C# (`.cs`)
 
 ## Features
 
@@ -25,10 +31,28 @@ declaration and flashes the line so you can see where you landed.
 | ---- | ------- |
 | `app/src/main/java/com/vbviewer/MainActivity.kt` | File picker / paste entry point. |
 | `app/src/main/java/com/vbviewer/ViewerActivity.kt` | Viewer with the two navigation dropdowns. |
+| `app/src/main/java/com/vbviewer/CodeOutline.kt` | Shared outline types (`ParseResult`, `TypeNode`, `MemberNode`), `Palette`, and the `Language` enum + `LanguageSupport` dispatcher. |
 | `app/src/main/java/com/vbviewer/VbParser.kt` | Line‑based structural parser for VB.NET. |
-| `app/src/main/java/com/vbviewer/VbHighlighter.kt` | Syntax colouriser (returns a `Spannable`). |
-| `app/src/test/java/com/vbviewer/VbParserTest.kt` | JUnit tests for the parser. |
+| `app/src/main/java/com/vbviewer/VbHighlighter.kt` | VB.NET syntax colouriser (returns a `Spannable`). |
+| `app/src/main/java/com/vbviewer/CsharpParser.kt` | Brace‑depth structural parser for C#. |
+| `app/src/main/java/com/vbviewer/CsharpHighlighter.kt` | C# syntax colouriser. |
+| `app/src/test/java/com/vbviewer/VbParserTest.kt` | JUnit tests for the VB parser. |
+| `app/src/test/java/com/vbviewer/CsharpParserTest.kt` | JUnit tests for the C# parser. |
 | `samples/Sample.vb` | A tiny VB.NET file to try it out. |
+| `samples/Sample.cs` | A tiny C# file to try it out. |
+
+## Adding another language
+
+`CodeOutline.kt` defines the language‑neutral contract:
+
+- `interface CodeParser { fun parse(source: String): ParseResult }`
+- `interface Highlighter { fun highlight(text: CharSequence, palette: Palette): Spannable }`
+- `enum class Language(val extensions: Set<String>)`
+- `object LanguageSupport { parserFor(lang), highlighterFor(lang) }`
+
+To add a new language: add an entry to `Language`, implement a
+`CodeParser` and `Highlighter` for it, and add the two branches to
+`LanguageSupport`.
 
 ## Building
 

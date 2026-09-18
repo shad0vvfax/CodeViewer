@@ -11,35 +11,7 @@ import android.text.style.StyleSpan
  * a light or dark background - the DARK palette follows VS Code's
  * "Dark+" defaults, the LIGHT palette follows the classic VS light theme.
  */
-object VbHighlighter {
-
-    data class Palette(
-        val keyword: Int,
-        val string: Int,
-        val comment: Int,
-        val type: Int,
-        val preproc: Int,
-        val number: Int,
-    ) {
-        companion object {
-            val LIGHT = Palette(
-                keyword = 0xFF0000FF.toInt(),
-                string  = 0xFFA31515.toInt(),
-                comment = 0xFF008000.toInt(),
-                type    = 0xFF267F99.toInt(),
-                preproc = 0xFF808080.toInt(),
-                number  = 0xFF098658.toInt(),
-            )
-            val DARK = Palette(
-                keyword = 0xFF569CD6.toInt(),
-                string  = 0xFFCE9178.toInt(),
-                comment = 0xFF6A9955.toInt(),
-                type    = 0xFF4EC9B0.toInt(),
-                preproc = 0xFF9B9B9B.toInt(),
-                number  = 0xFFB5CEA8.toInt(),
-            )
-        }
-    }
+object VbHighlighter : Highlighter {
 
     private val KEYWORDS = setOf(
         "AddHandler","AddressOf","Alias","And","AndAlso","As","Async","Await","Boolean","ByRef","Byte","ByVal",
@@ -73,35 +45,35 @@ object VbHighlighter {
     )
     private val WORD_RE = Regex("""[A-Za-z_][\w]*""")
 
-    fun highlight(src: CharSequence, palette: Palette = Palette.LIGHT): Spannable {
-        val out = SpannableString(src)
-        val text = src.toString()
+    override fun highlight(text: CharSequence, palette: Palette): Spannable {
+        val out = SpannableString(text)
+        val src = text.toString()
 
         var i = 0
-        val n = text.length
+        val n = src.length
         while (i < n) {
-            val c = text[i]
+            val c = src[i]
             when {
                 c == '\'' -> {
-                    val end = text.indexOf('\n', i).let { if (it < 0) n else it }
+                    val end = src.indexOf('\n', i).let { if (it < 0) n else it }
                     paint(out, i, end, palette.comment)
                     i = end
                 }
                 c == '"' -> {
                     var j = i + 1
                     while (j < n) {
-                        if (text[j] == '"') {
-                            if (j + 1 < n && text[j + 1] == '"') { j += 2; continue }
+                        if (src[j] == '"') {
+                            if (j + 1 < n && src[j + 1] == '"') { j += 2; continue }
                             j++; break
                         }
-                        if (text[j] == '\n') break
+                        if (src[j] == '\n') break
                         j++
                     }
                     paint(out, i, j, palette.string)
                     i = j
                 }
-                c == '#' && isDirectiveStart(text, i) -> {
-                    val end = text.indexOf('\n', i).let { if (it < 0) n else it }
+                c == '#' && isDirectiveStart(src, i) -> {
+                    val end = src.indexOf('\n', i).let { if (it < 0) n else it }
                     paint(out, i, end, palette.preproc)
                     i = end
                 }
@@ -110,14 +82,14 @@ object VbHighlighter {
         }
 
         val remRe = Regex("""(?m)^\s*REM\b.*$""", RegexOption.IGNORE_CASE)
-        for (m in remRe.findAll(text)) paint(out, m.range.first, m.range.last + 1, palette.comment)
+        for (m in remRe.findAll(src)) paint(out, m.range.first, m.range.last + 1, palette.comment)
 
-        for (m in NUMBER_RE.findAll(text)) {
+        for (m in NUMBER_RE.findAll(src)) {
             if (isInSpan(out, m.range.first, palette.string) || isInSpan(out, m.range.first, palette.comment)) continue
             paint(out, m.range.first, m.range.last + 1, palette.number)
         }
 
-        for (m in WORD_RE.findAll(text)) {
+        for (m in WORD_RE.findAll(src)) {
             val start = m.range.first
             if (isInSpan(out, start, palette.string) ||
                 isInSpan(out, start, palette.comment) ||
@@ -131,7 +103,7 @@ object VbHighlighter {
             }
         }
 
-        for (m in TYPE_FOLLOWERS.findAll(text)) {
+        for (m in TYPE_FOLLOWERS.findAll(src)) {
             val g = m.groups[2] ?: continue
             if (isInSpan(out, g.range.first, palette.string) || isInSpan(out, g.range.first, palette.comment)) continue
             paint(out, g.range.first, g.range.last + 1, palette.type)
