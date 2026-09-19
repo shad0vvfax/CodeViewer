@@ -1,4 +1,4 @@
-package com.vbviewer
+package com.codeviewer
 
 /**
  * Lightweight structural parser for Visual Basic .NET source, aimed at

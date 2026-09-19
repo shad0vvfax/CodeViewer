@@ -1,4 +1,4 @@
-package com.vbviewer
+package com.codeviewer
 
 import android.graphics.Color
 import android.view.LayoutInflater

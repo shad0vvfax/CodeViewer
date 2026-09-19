@@ -1,4 +1,4 @@
-package com.vbviewer
+package com.codeviewer
 
 /**
  * Structural parser for x86 / x86-64 assembly in Intel syntax, covering

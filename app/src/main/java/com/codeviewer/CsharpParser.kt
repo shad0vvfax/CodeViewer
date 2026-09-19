@@ -1,4 +1,4 @@
-package com.vbviewer
+package com.codeviewer
 
 /**
  * Structural parser for C# source, aimed at driving the two navigation

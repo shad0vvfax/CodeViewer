@@ -1,4 +1,4 @@
-package com.vbviewer
+package com.codeviewer
 
 import android.content.Context
 import android.content.Intent
@@ -21,7 +21,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
-import com.vbviewer.databinding.ActivityViewerBinding
+import com.codeviewer.databinding.ActivityViewerBinding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext

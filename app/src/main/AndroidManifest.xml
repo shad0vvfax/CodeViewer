@@ -10,7 +10,7 @@
         android:theme="@style/Theme.VBviewer">
 
         <activity
-            android:name=".MainActivity"
+            android:name="com.codeviewer.MainActivity"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
@@ -48,7 +48,7 @@
         </activity>
 
         <activity
-            android:name=".ViewerActivity"
-            android:parentActivityName=".MainActivity" />
+            android:name="com.codeviewer.ViewerActivity"
+            android:parentActivityName="com.codeviewer.MainActivity" />
     </application>
 </manifest>

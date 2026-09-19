@@ -1,4 +1,4 @@
-package com.vbviewer
+package com.codeviewer
 
 import android.content.Intent
 import android.net.Uri
@@ -10,7 +10,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
-import com.vbviewer.databinding.ActivityMainBinding
+import com.codeviewer.databinding.ActivityMainBinding
 
 class MainActivity : AppCompatActivity() {
 

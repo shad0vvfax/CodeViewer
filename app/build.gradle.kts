@@ -11,7 +11,7 @@ kotlin {
 }
 
 android {
-    namespace = "com.vbviewer"
+    namespace = "com.codeviewer"
     compileSdk = 37
 
     defaultConfig {
