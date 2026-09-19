@@ -1,16 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
-<TextView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/lineText"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
-    android:paddingHorizontal="12dp"
-    android:paddingVertical="0dp"
-    android:fontFamily="monospace"
-    android:textSize="13sp"
-    android:textColor="@color/editor_fg"
-    android:singleLine="true"
-    android:includeFontPadding="false"
-    android:focusable="false"
-    android:clickable="false"
-    android:hyphenationFrequency="none"
-    android:breakStrategy="simple" />
+    android:orientation="horizontal">
+
+    <TextView
+        android:id="@+id/lineNumber"
+        android:layout_width="wrap_content"
+        android:layout_height="match_parent"
+        android:paddingHorizontal="8dp"
+        android:paddingVertical="0dp"
+        android:gravity="end|top"
+        android:fontFamily="monospace"
+        android:textSize="13sp"
+        android:textColor="@color/editor_gutter_fg"
+        android:background="@color/editor_gutter_bg"
+        android:includeFontPadding="false"
+        android:singleLine="true"
+        android:focusable="false"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/lineText"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="0dp"
+        android:fontFamily="monospace"
+        android:textSize="13sp"
+        android:textColor="@color/editor_fg"
+        android:singleLine="true"
+        android:includeFontPadding="false"
+        android:focusable="false"
+        android:clickable="false"
+        android:hyphenationFrequency="none"
+        android:breakStrategy="simple" />
+</LinearLayout>

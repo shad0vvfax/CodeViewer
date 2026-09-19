@@ -9,13 +9,20 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.text.Editable
+import android.text.TextWatcher
 import android.util.TypedValue
+import android.view.Menu
+import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
@@ -37,6 +44,21 @@ class ViewerActivity : AppCompatActivity() {
     private var suppressSpinnerEvents = false
     private var codeAdapter: CodeLineAdapter? = null
     private var language: Language = Language.VB
+
+    // Cached measurement + source data, used by line-number and search.
+    private var plainLines: List<String> = emptyList()
+    private var textSizePx: Float = 0f
+    private var horizontalPaddingPx: Int = 0
+    private var contentTextWidthPx: Int = 0  // widest source line, no gutter
+    private var charWidthPx: Float = 0f      // monospace glyph width
+
+    // ---- feature toggles / search state ---------------------------------
+
+    private var showLineNumbers: Boolean = false
+
+    // Search matches flattened across the whole file.
+    private var searchMatches: List<Pair<Int, IntRange>> = emptyList()
+    private var currentMatchIdx: Int = -1
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -64,18 +86,50 @@ class ViewerActivity : AppCompatActivity() {
         val title = intent.getStringExtra(EXTRA_TITLE) ?: "File"
         supportActionBar?.title = title
 
+        setupSearchBar()
+
         loadAsync()
     }
 
-    // ---- background load pipeline ----------------------------------------
+    // ---- toolbar menu ---------------------------------------------------
+
+    override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        menuInflater.inflate(R.menu.viewer_menu, menu)
+        return true
+    }
+
+    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
+        menu.findItem(R.id.action_line_numbers)?.isChecked = showLineNumbers
+        return super.onPrepareOptionsMenu(menu)
+    }
+
+    override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
+        R.id.action_search -> {
+            openSearchBar()
+            true
+        }
+        R.id.action_line_numbers -> {
+            showLineNumbers = !showLineNumbers
+            item.isChecked = showLineNumbers
+            applyLineNumberSetting()
+            true
+        }
+        android.R.id.home -> {
+            onBackPressedDispatcher.onBackPressed()
+            true
+        }
+        else -> super.onOptionsItemSelected(item)
+    }
+
+    // ---- background load pipeline ---------------------------------------
 
     private fun loadAsync() {
         showLoading(R.string.loading_reading)
         val palette = if (isNightMode()) Palette.DARK else Palette.LIGHT
-        val textSizePx = TypedValue.applyDimension(
+        textSizePx = TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_SP, 13f, resources.displayMetrics
         )
-        val paddingPx = TypedValue.applyDimension(
+        horizontalPaddingPx = TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_DIP, 24f, resources.displayMetrics
         ).toInt() // 12dp horizontal padding on each side
 
@@ -91,9 +145,10 @@ class ViewerActivity : AppCompatActivity() {
                 setStage(R.string.loading_parsing)
                 val parsed = parser.parse(text)
                 setStage(R.string.loading_highlighting)
-                val lines = text.split('\n').map { highlighter.highlight(it, palette) }
-                val maxWidthPx = measureMaxLineWidth(lines, textSizePx) + paddingPx
-                LoadOutcome.Success(lang, parsed, lines, maxWidthPx)
+                val plain = text.split('\n')
+                val lines = plain.map { highlighter.highlight(it, palette) }
+                val maxWidthPx = measureMaxLineWidth(lines, textSizePx) + horizontalPaddingPx
+                LoadOutcome.Success(lang, parsed, plain, lines, maxWidthPx)
             }
             when (outcome) {
                 is LoadOutcome.Success -> onLoaded(outcome)
@@ -105,21 +160,20 @@ class ViewerActivity : AppCompatActivity() {
     private fun onLoaded(outcome: LoadOutcome.Success) {
         language = outcome.language
         parse = outcome.parse
+        plainLines = outcome.plain
         typeItems = buildTypeItems(parse)
+        contentTextWidthPx = outcome.maxLineWidthPx
+        charWidthPx = measureCharWidth(textSizePx)
 
-        val adapter = CodeLineAdapter(outcome.lines, flashColor())
+        val adapter = CodeLineAdapter(
+            outcome.lines,
+            flashColor(),
+            ContextCompat.getColor(this, R.color.search_match_bg),
+            ContextCompat.getColor(this, R.color.search_match_current_bg),
+        )
         codeAdapter = adapter
         binding.codeList.adapter = adapter
-        // Defer until HorizontalScrollView has measured, so we can pad the
-        // RecyclerView width up to viewport width when the file's lines are
-        // all shorter than the screen (otherwise vertical scroll only works
-        // inside the narrow RecyclerView bar).
-        binding.codeHScroll.post {
-            val vp = binding.codeHScroll.width
-            val target = if (outcome.maxLineWidthPx <= vp) ViewGroup.LayoutParams.MATCH_PARENT
-                         else outcome.maxLineWidthPx
-            binding.codeList.layoutParams = binding.codeList.layoutParams.also { it.width = target }
-        }
+        applyLineNumberSetting()
 
         setupTypeSpinner()
         setupMemberSpinner()
@@ -130,11 +184,9 @@ class ViewerActivity : AppCompatActivity() {
         binding.loadingLabel.setText(R.string.load_failed)
     }
 
-    // ---- max width measurement -------------------------------------------
+    // ---- measurement -----------------------------------------------------
 
     private fun measureMaxLineWidth(lines: List<CharSequence>, textSizePx: Float): Int {
-        // Monospace: every glyph is (approximately) the same width, so the
-        // longest line by char count wins. One measureText call is enough.
         val longest = lines.maxByOrNull { it.length } ?: return 0
         val paint = Paint().apply {
             typeface = Typeface.MONOSPACE
@@ -143,9 +195,51 @@ class ViewerActivity : AppCompatActivity() {
         return paint.measureText(longest.toString()).toInt() + 32
     }
 
+    private fun measureCharWidth(textSizePx: Float): Float {
+        val paint = Paint().apply {
+            typeface = Typeface.MONOSPACE
+            textSize = textSizePx
+        }
+        // "M" is a good proxy for monospace glyph width.
+        return paint.measureText("M")
+    }
+
+    private fun computeGutterWidthPx(): Int {
+        if (plainLines.isEmpty()) return 0
+        val digits = plainLines.size.toString().length
+        val gutterPaddingPx = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP, 16f, resources.displayMetrics
+        ).toInt() // 8dp on each side (matches item_code_line.xml paddingHorizontal)
+        return (charWidthPx * digits).toInt() + gutterPaddingPx
+    }
+
+    private fun applyLineNumberSetting() {
+        val adapter = codeAdapter ?: return
+        val gutter = if (showLineNumbers) computeGutterWidthPx() else 0
+        adapter.gutterWidthPx = gutter
+        adapter.showLineNumbers = showLineNumbers
+        updateRecyclerListWidth(gutter)
+    }
+
+    private fun updateRecyclerListWidth(gutterPx: Int) {
+        val neededTextWidth = contentTextWidthPx
+        // Defer until HorizontalScrollView has been measured so we know
+        // the viewport width; if the content fits in the viewport (even
+        // with the gutter) we stretch to MATCH_PARENT so vertical scroll
+        // works across the whole visible area.
+        binding.codeHScroll.post {
+            val vp = binding.codeHScroll.width
+            val needed = neededTextWidth + gutterPx
+            val target = if (needed <= vp) ViewGroup.LayoutParams.MATCH_PARENT else needed
+            binding.codeList.layoutParams = binding.codeList.layoutParams.also {
+                it.width = target
+            }
+        }
+    }
+
     private fun flashColor(): Int = if (isNightMode()) 0x66FFC800.toInt() else 0x44FFC800.toInt()
 
-    // ---- loading overlay -------------------------------------------------
+    // ---- loading overlay ------------------------------------------------
 
     private fun showLoading(stageRes: Int) {
         binding.loadingOverlay.visibility = View.VISIBLE
@@ -167,7 +261,7 @@ class ViewerActivity : AppCompatActivity() {
             .start()
     }
 
-    // ---- payload loading -------------------------------------------------
+    // ---- payload loading ------------------------------------------------
 
     private data class LoadedPayload(val text: String, val filename: String?)
 
@@ -209,7 +303,7 @@ class ViewerActivity : AppCompatActivity() {
         return mode == Configuration.UI_MODE_NIGHT_YES
     }
 
-    // ---- dropdowns -------------------------------------------------------
+    // ---- dropdowns ------------------------------------------------------
 
     private fun buildTypeItems(p: ParseResult): List<TypeEntry> {
         val list = mutableListOf<TypeEntry>()
@@ -305,6 +399,97 @@ class ViewerActivity : AppCompatActivity() {
         binding.codeList.postDelayed(flashClear, 1400)
     }
 
+    // ---- search ---------------------------------------------------------
+
+    private fun setupSearchBar() {
+        binding.searchInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) { }
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { }
+            override fun afterTextChanged(s: Editable?) {
+                updateSearchResults(s?.toString().orEmpty())
+            }
+        })
+        binding.searchInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                gotoMatch(+1); true
+            } else false
+        }
+        binding.searchNext.setOnClickListener { gotoMatch(+1) }
+        binding.searchPrev.setOnClickListener { gotoMatch(-1) }
+        binding.searchClose.setOnClickListener { closeSearchBar() }
+    }
+
+    private fun openSearchBar() {
+        binding.searchBar.visibility = View.VISIBLE
+        binding.searchInput.requestFocus()
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        imm?.showSoftInput(binding.searchInput, InputMethodManager.SHOW_IMPLICIT)
+    }
+
+    private fun closeSearchBar() {
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        imm?.hideSoftInputFromWindow(binding.searchInput.windowToken, 0)
+        binding.searchBar.visibility = View.GONE
+        binding.searchInput.setText("")
+        clearSearch()
+    }
+
+    private fun clearSearch() {
+        searchMatches = emptyList()
+        currentMatchIdx = -1
+        codeAdapter?.setSearchMatches(emptyMap(), -1, null)
+        binding.searchMatchCount.text = ""
+    }
+
+    private fun updateSearchResults(query: String) {
+        val q = query
+        if (q.length < 2) {
+            clearSearch()
+            return
+        }
+        val all = mutableListOf<Pair<Int, IntRange>>()
+        for ((i, line) in plainLines.withIndex()) {
+            var start = 0
+            while (start <= line.length) {
+                val idx = line.indexOf(q, start, ignoreCase = true)
+                if (idx < 0) break
+                all += i to (idx until idx + q.length)
+                start = idx + q.length.coerceAtLeast(1)
+            }
+        }
+        searchMatches = all
+        currentMatchIdx = if (all.isNotEmpty()) 0 else -1
+        applyMatchesToAdapter()
+        if (all.isEmpty()) {
+            binding.searchMatchCount.text = getString(R.string.search_no_matches)
+        } else {
+            binding.searchMatchCount.text =
+                getString(R.string.search_match_count, currentMatchIdx + 1, all.size)
+            scrollToMatch(all[currentMatchIdx])
+        }
+    }
+
+    private fun gotoMatch(delta: Int) {
+        if (searchMatches.isEmpty()) return
+        val n = searchMatches.size
+        currentMatchIdx = ((currentMatchIdx + delta) % n + n) % n
+        applyMatchesToAdapter()
+        binding.searchMatchCount.text =
+            getString(R.string.search_match_count, currentMatchIdx + 1, n)
+        scrollToMatch(searchMatches[currentMatchIdx])
+    }
+
+    private fun applyMatchesToAdapter() {
+        val byLine = searchMatches.groupBy({ it.first }, { it.second })
+        val cur = searchMatches.getOrNull(currentMatchIdx)
+        codeAdapter?.setSearchMatches(byLine, cur?.first ?: -1, cur?.second)
+    }
+
+    private fun scrollToMatch(match: Pair<Int, IntRange>) {
+        val lm = binding.codeList.layoutManager as LinearLayoutManager
+        lm.scrollToPositionWithOffset(match.first, 0)
+    }
+
     // ---- types -----------------------------------------------------------
 
     private sealed class TypeEntry {
@@ -333,8 +518,9 @@ class ViewerActivity : AppCompatActivity() {
         data class Success(
             val language: Language,
             val parse: ParseResult,
+            val plain: List<String>,
             val lines: List<CharSequence>,
-            val maxLineWidthPx: Int
+            val maxLineWidthPx: Int,
         ) : LoadOutcome()
         data object Failure : LoadOutcome()
     }

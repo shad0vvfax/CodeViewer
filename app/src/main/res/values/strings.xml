@@ -14,4 +14,12 @@
     <string name="main_paste_lang_vb">VB.NET</string>
     <string name="main_paste_lang_cs">C#</string>
     <string name="main_paste_lang_asm">Asm</string>
+    <string name="action_search">Search</string>
+    <string name="action_line_numbers">Line numbers</string>
+    <string name="search_hint">Find in file</string>
+    <string name="search_prev">Previous match</string>
+    <string name="search_next">Next match</string>
+    <string name="search_close">Close search</string>
+    <string name="search_no_matches">0 matches</string>
+    <string name="search_match_count">%1$d of %2$d</string>
 </resources>
