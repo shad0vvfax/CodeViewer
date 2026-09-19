@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "VBviewer"
+rootProject.name = "CodeViewer"
 include(":app")

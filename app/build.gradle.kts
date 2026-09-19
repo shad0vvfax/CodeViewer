@@ -15,7 +15,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.vbviewer"
+        applicationId = "com.codeviewer"
         minSdk = 24
         targetSdk = 35
         versionCode = 1
