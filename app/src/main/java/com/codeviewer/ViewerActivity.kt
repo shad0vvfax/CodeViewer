@@ -17,13 +17,13 @@ import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
@@ -422,13 +422,13 @@ class ViewerActivity : AppCompatActivity() {
     private fun openSearchBar() {
         binding.searchBar.visibility = View.VISIBLE
         binding.searchInput.requestFocus()
-        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-        imm?.showSoftInput(binding.searchInput, InputMethodManager.SHOW_IMPLICIT)
+        WindowCompat.getInsetsController(window, binding.searchInput)
+            .show(WindowInsetsCompat.Type.ime())
     }
 
     private fun closeSearchBar() {
-        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-        imm?.hideSoftInputFromWindow(binding.searchInput.windowToken, 0)
+        WindowCompat.getInsetsController(window, binding.searchInput)
+            .hide(WindowInsetsCompat.Type.ime())
         binding.searchBar.visibility = View.GONE
         binding.searchInput.setText("")
         clearSearch()
