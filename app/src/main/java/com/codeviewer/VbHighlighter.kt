@@ -45,6 +45,13 @@ object VbHighlighter : Highlighter {
     )
     private val WORD_RE = Regex("""[A-Za-z_][\w]*""")
 
+    // PascalCase heuristic for framework / user type names. Requires at
+    // least one lowercase letter in the first two characters, so acronym
+    // constants like PROCESS_ALL_ACCESS, URL and UPPER_SNAKE fields stay
+    // uncoloured. Matches Encoding, Marshal, IntPtr, Thread, DateTime,
+    // and similar; slightly over-colours PascalCase method names.
+    private val PASCAL_IDENT = Regex("""\b[A-Z][a-z][A-Za-z0-9_]*\b""")
+
     override fun highlight(text: CharSequence, palette: Palette): Spannable {
         val out = SpannableString(text)
         val src = text.toString()
@@ -96,10 +103,13 @@ object VbHighlighter : Highlighter {
                 isInSpan(out, start, palette.preproc)) continue
             val word = m.value
             val lc = word.lowercase()
-            if (lc in KEYWORDS_LC) {
-                paint(out, start, m.range.last + 1, palette.keyword)
-            } else if (lc in BUILT_IN_TYPES) {
+            // Built-in-types check first: VB primitives like Integer /
+            // String / Boolean are in both sets but VS colours them as
+            // types, not keywords.
+            if (lc in BUILT_IN_TYPES) {
                 paint(out, start, m.range.last + 1, palette.type)
+            } else if (lc in KEYWORDS_LC) {
+                paint(out, start, m.range.last + 1, palette.keyword)
             }
         }
 
@@ -107,6 +117,19 @@ object VbHighlighter : Highlighter {
             val g = m.groups[2] ?: continue
             if (isInSpan(out, g.range.first, palette.string) || isInSpan(out, g.range.first, palette.comment)) continue
             paint(out, g.range.first, g.range.last + 1, palette.type)
+        }
+
+        // Fallback: any PascalCase identifier not already coloured picks
+        // up the type colour. Catches framework types like Encoding,
+        // Marshal, IntPtr referenced anywhere in the file.
+        for (m in PASCAL_IDENT.findAll(src)) {
+            val start = m.range.first
+            if (isInSpan(out, start, palette.string) ||
+                isInSpan(out, start, palette.comment) ||
+                isInSpan(out, start, palette.preproc) ||
+                isInSpan(out, start, palette.keyword) ||
+                isInSpan(out, start, palette.type)) continue
+            paint(out, start, m.range.last + 1, palette.type)
         }
 
         return out

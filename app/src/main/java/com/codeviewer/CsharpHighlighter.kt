@@ -43,6 +43,15 @@ object CsharpHighlighter : Highlighter {
     )
     private val WORD_RE = Regex("""[A-Za-z_][\w]*""")
 
+    // PascalCase heuristic for framework / user type names. Requires at
+    // least one lowercase letter in the first two characters, so acronym
+    // constants like PROCESS_ALL_ACCESS, URL, IO and UPPER_SNAKE fields
+    // stay uncoloured. Matches IntPtr, Encoding, Marshal, DllImport,
+    // Process, Console, etc. Also catches PascalCase method names as
+    // types, which over-colours slightly but is what VS Code / Sublime /
+    // Notepad++ do for regex-based C# / VB highlighting.
+    private val PASCAL_IDENT = Regex("""\b[A-Z][a-z][A-Za-z0-9_]*\b""")
+
     override fun highlight(text: CharSequence, palette: Palette): Spannable {
         val out = SpannableString(text)
         val src = text.toString()
@@ -130,6 +139,19 @@ object CsharpHighlighter : Highlighter {
             val g = m.groups[2] ?: continue
             if (isInSpan(out, g.range.first, palette.string) || isInSpan(out, g.range.first, palette.comment)) continue
             paint(out, g.range.first, g.range.last + 1, palette.type)
+        }
+
+        // Fallback: any PascalCase identifier not already a keyword,
+        // string or comment gets the type colour. Catches framework
+        // types like IntPtr, Encoding, Marshal, Console, DllImport.
+        for (m in PASCAL_IDENT.findAll(src)) {
+            val start = m.range.first
+            if (isInSpan(out, start, palette.string) ||
+                isInSpan(out, start, palette.comment) ||
+                isInSpan(out, start, palette.preproc) ||
+                isInSpan(out, start, palette.keyword) ||
+                isInSpan(out, start, palette.type)) continue
+            paint(out, start, m.range.last + 1, palette.type)
         }
 
         return out
