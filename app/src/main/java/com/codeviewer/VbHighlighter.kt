@@ -45,12 +45,19 @@ object VbHighlighter : Highlighter {
     )
     private val WORD_RE = Regex("""[A-Za-z_][\w]*""")
 
-    // PascalCase heuristic for framework / user type names. Requires at
-    // least one lowercase letter in the first two characters, so acronym
-    // constants like PROCESS_ALL_ACCESS, URL and UPPER_SNAKE fields stay
-    // uncoloured. Matches Encoding, Marshal, IntPtr, Thread, DateTime,
-    // and similar; slightly over-colours PascalCase method names.
-    private val PASCAL_IDENT = Regex("""\b[A-Z][a-z][A-Za-z0-9_]*\b""")
+    // Framework / user types referenced via static access or an
+    // attribute. Narrower than a blanket "PascalCase = type" heuristic -
+    // that one caught property names like `Succeeded`, method names like
+    // `Ok` / `Fail`, and `.Message` style member access, which VS leaves
+    // uncoloured. These two patterns catch the real wins:
+    //   * `Marshal.GetLastWin32Error`, `Encoding.ASCII`, `IntPtr.Zero` -
+    //     PascalCase word followed by `.`, with a lookbehind so
+    //     `obj.Marshal.X` leaves `Marshal` alone (an instance property).
+    //   * `<DllImport(...)>`, `<Flags()>` - PascalCase word immediately
+    //     after `<` or `[` (VB uses `<`, C# uses `[` but both apply
+    //     because VB sometimes borrows bracket syntax too).
+    private val PASCAL_STATIC_TYPE = Regex("""(?<![.\w])([A-Z][a-z][A-Za-z0-9_]*)\.""")
+    private val PASCAL_ATTRIBUTE_TYPE = Regex("""[<\[]\s*([A-Z][a-z][A-Za-z0-9_]*)""")
 
     override fun highlight(text: CharSequence, palette: Palette): Spannable {
         val out = SpannableString(text)
@@ -119,17 +126,19 @@ object VbHighlighter : Highlighter {
             paint(out, g.range.first, g.range.last + 1, palette.type)
         }
 
-        // Fallback: any PascalCase identifier not already coloured picks
-        // up the type colour. Catches framework types like Encoding,
-        // Marshal, IntPtr referenced anywhere in the file.
-        for (m in PASCAL_IDENT.findAll(src)) {
-            val start = m.range.first
-            if (isInSpan(out, start, palette.string) ||
-                isInSpan(out, start, palette.comment) ||
-                isInSpan(out, start, palette.preproc) ||
-                isInSpan(out, start, palette.keyword) ||
-                isInSpan(out, start, palette.type)) continue
-            paint(out, start, m.range.last + 1, palette.type)
+        // Static-access and attribute PascalCase passes - see pattern
+        // comments above for scope.
+        for (re in arrayOf(PASCAL_STATIC_TYPE, PASCAL_ATTRIBUTE_TYPE)) {
+            for (m in re.findAll(src)) {
+                val g = m.groups[1] ?: continue
+                val start = g.range.first
+                if (isInSpan(out, start, palette.string) ||
+                    isInSpan(out, start, palette.comment) ||
+                    isInSpan(out, start, palette.preproc) ||
+                    isInSpan(out, start, palette.keyword) ||
+                    isInSpan(out, start, palette.type)) continue
+                paint(out, start, g.range.last + 1, palette.type)
+            }
         }
 
         return out
