@@ -84,6 +84,13 @@
                 android:text="@string/main_paste_lang_cs" />
 
             <RadioButton
+                android:id="@+id/langCpp"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:text="@string/main_paste_lang_cpp" />
+
+            <RadioButton
                 android:id="@+id/langAsm"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

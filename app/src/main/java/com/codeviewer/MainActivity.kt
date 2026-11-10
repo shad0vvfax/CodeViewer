@@ -55,6 +55,7 @@ class MainActivity : AppCompatActivity() {
             if (text.isNotBlank()) {
                 val name = when {
                     binding.langCs.isChecked -> "Pasted.cs"
+                    binding.langCpp.isChecked -> "Pasted.cpp"
                     binding.langAsm.isChecked -> "Pasted.asm"
                     else -> "Pasted.vb"
                 }

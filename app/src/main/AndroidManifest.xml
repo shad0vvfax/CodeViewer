@@ -43,6 +43,30 @@
                 <data android:pathPattern=".*\\.nasm" />
                 <data android:pathPattern=".*\\..*\\.nasm" />
                 <data android:pathPattern=".*\\..*\\..*\\.nasm" />
+                <data android:pathPattern=".*\\.c" />
+                <data android:pathPattern=".*\\..*\\.c" />
+                <data android:pathPattern=".*\\..*\\..*\\.c" />
+                <data android:pathPattern=".*\\.cc" />
+                <data android:pathPattern=".*\\..*\\.cc" />
+                <data android:pathPattern=".*\\..*\\..*\\.cc" />
+                <data android:pathPattern=".*\\.cpp" />
+                <data android:pathPattern=".*\\..*\\.cpp" />
+                <data android:pathPattern=".*\\..*\\..*\\.cpp" />
+                <data android:pathPattern=".*\\.cxx" />
+                <data android:pathPattern=".*\\..*\\.cxx" />
+                <data android:pathPattern=".*\\..*\\..*\\.cxx" />
+                <data android:pathPattern=".*\\.h" />
+                <data android:pathPattern=".*\\..*\\.h" />
+                <data android:pathPattern=".*\\..*\\..*\\.h" />
+                <data android:pathPattern=".*\\.hh" />
+                <data android:pathPattern=".*\\..*\\.hh" />
+                <data android:pathPattern=".*\\..*\\..*\\.hh" />
+                <data android:pathPattern=".*\\.hpp" />
+                <data android:pathPattern=".*\\..*\\.hpp" />
+                <data android:pathPattern=".*\\..*\\..*\\.hpp" />
+                <data android:pathPattern=".*\\.hxx" />
+                <data android:pathPattern=".*\\..*\\.hxx" />
+                <data android:pathPattern=".*\\..*\\..*\\.hxx" />
                 <data android:host="*" />
             </intent-filter>
         </activity>
