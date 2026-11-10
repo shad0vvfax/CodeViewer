@@ -86,16 +86,46 @@ object CppHighlighter : Highlighter {
     // lookbehind keeps `X::Y::Z` from colouring `Y` as a type.
     private val QUALIFIED_TYPE = Regex("""(?<![:\w])([A-Z_][A-Za-z0-9_]*)(?=::|\.)""")
 
-    // Identifier appearing in a declaration-ish position: a PascalCase
-    // word followed immediately by `*`, `&`, `>` (end of template arg),
-    // `,` (next parameter / template arg), or whitespace plus another
-    // identifier. Catches `MyClass obj`, `MyClass* ptr`, `const MyClass&
-    // ref`, parameter types `(MyClass arg, OtherClass o)`, template args
-    // `vector<MyType>`, and return types `MyClass getIt()`. Doesn't fire
-    // when the next token is `(` (that's a call), `.` / `::` (handled by
-    // QUALIFIED_TYPE), or `=` / `;` (that's a value reference).
-    private val DECLARATION_TYPE = Regex(
-        """(?<![.:\w])([A-Z_][A-Za-z0-9_]*)(?=\s*[*&,>]|\s+[A-Za-z_])"""
+    // PascalCase identifier in a declaration-ish position: followed
+    // immediately by `*`, `&`, `>` (template arg close), `,` (next
+    // template arg / parameter), or whitespace + another identifier.
+    // Catches `MyClass obj`, `MyClass* ptr`, `const MyClass& ref`,
+    // parameter types `(MyClass arg, OtherClass o)`, template args
+    // `vector<MyType>`, and return types `MyClass getIt()`.
+    private val PASCAL_DECLARATION_TYPE = Regex(
+        """(?<![.:\w])([A-Z][a-z][A-Za-z0-9_]*)(?=\s*[*&,>]|\s+[A-Za-z_])"""
+    )
+
+    // UPPER_SNAKE identifier in a declaration-ish position - stricter
+    // than the PascalCase variant on purpose. `,` is NOT accepted,
+    // because `fn(MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE)`
+    // would then paint `MEM_COMMIT` teal while leaving the others grey.
+    // Required context: `*`, `&`, `>`, or whitespace + identifier.
+    private val UPPER_DECLARATION_TYPE = Regex(
+        """(?<![.:\w])([A-Z][A-Z0-9_]+)(?=\s*[*&>]|\s+[A-Za-z_])"""
+    )
+
+    // C-style cast: `(Type)x` or `(Type*)x`. The lookbehind rejects a
+    // preceding word char so a function call like `foo(BAR)` doesn't
+    // get its argument painted as a type.
+    private val CAST_TYPE = Regex(
+        """(?<![A-Za-z0-9_])\(\s*([A-Z_][A-Za-z0-9_]*)\s*\*?\s*\)"""
+    )
+
+    // The type operand of `sizeof`, `typeid`, `alignof`, `typeof`,
+    // `decltype`, `_Alignof`. Those operators' `(` is adjacent to a
+    // keyword so CAST_TYPE's lookbehind ignores them.
+    private val SIZEOF_TYPE = Regex(
+        """\b(?:sizeof|typeid|alignof|typeof|decltype|_Alignof)\s*\(\s*([A-Z_][A-Za-z0-9_]*)\s*\*?\s*\)"""
+    )
+
+    // Microsoft pointer-typedef convention: `PIMAGE_*`, `PFN_*`,
+    // `PPEB*`, `PLIST_*`, `PWSTR`, `PDWORD`, `PWORD`, and so on - all
+    // pointer-to-struct typedefs. Listing every one is a losing game,
+    // so match the prefixes plus a few commonly-used single-word ones.
+    // Painted teal wherever they appear.
+    private val WIN32_POINTER_TYPE = Regex(
+        """\b(PIMAGE_[A-Z0-9_]+|LDR_[A-Z0-9_]+|PPEB(?:_[A-Z0-9_]+)?|PLIST_ENTRY|PFN_[A-Z0-9_]+|PWSTR|PCSTR|PCWSTR|PDWORD|PWORD|PBYTE|PBOOL|PINT|PUINT|PFLOAT|PDOUBLE|PHANDLE|PCHAR|PWCHAR|PSHORT|PUSHORT|PSIZE_T|PULONG|PULONG_PTR|PLONG|PLONG_PTR|PNTSTATUS|PLARGE_INTEGER|PULARGE_INTEGER|PGUID|PCGUID|PRTL_[A-Z0-9_]+|RTL_[A-Z0-9_]+|_?LDR_DATA_TABLE_ENTRY)\b"""
     )
 
     // UPPER_SNAKE_CASE identifiers: macros and `#define` constants like
@@ -230,8 +260,34 @@ object CppHighlighter : Highlighter {
             }
         }
 
-        // `MyClass obj;`, `MyClass* ptr`, parameter types.
-        for (m in DECLARATION_TYPE.findAll(src)) {
+        // Microsoft pointer-typedef convention wherever it appears.
+        for (m in WIN32_POINTER_TYPE.findAll(src)) {
+            val g = m.groups[1] ?: continue
+            if (safeToPaint(out, g.range.first, palette)) {
+                paint(out, g.range.first, g.range.last + 1, palette.type)
+            }
+        }
+
+        // `MyClass obj;`, `MyClass* ptr`, parameter types, template args.
+        for (re in arrayOf(PASCAL_DECLARATION_TYPE, UPPER_DECLARATION_TYPE)) {
+            for (m in re.findAll(src)) {
+                val g = m.groups[1] ?: continue
+                if (safeToPaint(out, g.range.first, palette)) {
+                    paint(out, g.range.first, g.range.last + 1, palette.type)
+                }
+            }
+        }
+
+        // `(Type)expr` C-style cast.
+        for (m in CAST_TYPE.findAll(src)) {
+            val g = m.groups[1] ?: continue
+            if (safeToPaint(out, g.range.first, palette)) {
+                paint(out, g.range.first, g.range.last + 1, palette.type)
+            }
+        }
+
+        // `sizeof(Type)`, `typeid(Type)`, `alignof(Type)`, `decltype(Type)`.
+        for (m in SIZEOF_TYPE.findAll(src)) {
             val g = m.groups[1] ?: continue
             if (safeToPaint(out, g.range.first, palette)) {
                 paint(out, g.range.first, g.range.last + 1, palette.type)
