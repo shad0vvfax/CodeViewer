@@ -7,10 +7,10 @@ import android.text.style.ForegroundColorSpan
 /**
  * Basic C / C++ syntax colorizer. Follows the same shape as
  * CsharpHighlighter - keywords blue, strings brick, comments green,
- * types teal, preprocessor muted, numbers mint. Handles `//` line and
- * `/* ... *\/` block comments, `"..."` and `'c'` literals (including the
- * `L`, `u`, `U`, `u8` prefixes), and `#include` / `#define` / `#if...`
- * preprocessor lines.
+ * types teal, preprocessor muted, numbers mint. Handles slash-slash
+ * line and slash-star block comments, double-quoted and single-quoted
+ * literals (including the `L`, `u`, `U`, `u8` prefixes), and
+ * `#include` / `#define` / `#if...` preprocessor lines.
  */
 object CppHighlighter : Highlighter {
 
