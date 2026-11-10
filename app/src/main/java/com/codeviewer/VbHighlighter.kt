@@ -61,9 +61,11 @@ object VbHighlighter : Highlighter {
 
     // UPPER_SNAKE_CASE constants: `Const MAX_RETRIES = 5`, P/Invoke
     // flag macros like `PROCESS_ALL_ACCESS`, `FILE_SHARE_READ`, VK
-    // key codes. Requires 2+ characters so stay out of the way of
-    // single-letter generic params `T` / `K`.
-    private val MACRO = Regex("""\b([A-Z][A-Z0-9_]+)\b""")
+    // key codes, HRESULTs like `S_OK` / `E_FAIL`. Requires the word
+    // to contain at least two uppercase letters, so single-letter +
+    // digit names like GP registers (`R8`, `R15`), model numbers
+    // (`V8`), and template params `T` / `K` stay default.
+    private val MACRO = Regex("""\b([A-Z][A-Z0-9_]*[A-Z][A-Z0-9_]*)\b""")
 
     // Function / method call: `Name(` or `Name (`. VB uses parens
     // everywhere (a Sub call or an array access are both `Name(...)`

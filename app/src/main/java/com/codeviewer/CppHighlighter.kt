@@ -130,9 +130,11 @@ object CppHighlighter : Highlighter {
 
     // UPPER_SNAKE_CASE identifiers: macros and `#define` constants like
     // `MAX_PATH`, `WM_CLOSE`, `S_OK`, `PROCESS_ALL_ACCESS`, `NULL`,
-    // `TRUE`, `FALSE`. Requires at least 2 characters so single-letter
-    // template params like `T`, `K`, `V` stay uncoloured.
-    private val MACRO = Regex("""\b([A-Z][A-Z0-9_]+)\b""")
+    // `TRUE`, `FALSE`. Requires the word to contain at least two
+    // uppercase letters so single-letter + digit names like GP
+    // registers (`R8`, `R15`), model numbers (`V8`, `W2K` matches,
+    // but `R8` doesn't), and template params `T` / `K` stay default.
+    private val MACRO = Regex("""\b([A-Z][A-Z0-9_]*[A-Z][A-Z0-9_]*)\b""")
 
     // Function / method call: identifier immediately followed by `(`.
     // Keywords that also take a parenthesised head (`if`, `for`,

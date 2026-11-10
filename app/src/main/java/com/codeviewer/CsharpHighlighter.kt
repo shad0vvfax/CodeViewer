@@ -68,9 +68,11 @@ object CsharpHighlighter : Highlighter {
     )
 
     // UPPER_SNAKE_CASE constants: `MAX_SIZE`, `DEFAULT_CAPACITY`,
-    // common P/Invoke flags like `PROCESS_ALL_ACCESS`. Requires 2+
-    // chars so single-letter template params `T` / `K` stay default.
-    private val MACRO = Regex("""\b([A-Z][A-Z0-9_]+)\b""")
+    // common P/Invoke flags like `PROCESS_ALL_ACCESS`, HRESULT-style
+    // `S_OK` / `E_FAIL`. Requires the word to contain at least two
+    // uppercase letters so `R8`, `R15`, `V8`, and template params
+    // `T` / `K` stay default.
+    private val MACRO = Regex("""\b([A-Z][A-Z0-9_]*[A-Z][A-Z0-9_]*)\b""")
 
     // Function / method call: identifier immediately followed by `(`.
     // Flow-control and cast keywords (`if`, `for`, `while`, `switch`,
