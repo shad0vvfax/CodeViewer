@@ -49,23 +49,26 @@ data class Palette(
     val type: Int,
     val preproc: Int,
     val number: Int,
+    val function: Int,
 ) {
     companion object {
         val LIGHT = Palette(
-            keyword = 0xFF0000FF.toInt(),
-            string  = 0xFFA31515.toInt(),
-            comment = 0xFF008000.toInt(),
-            type    = 0xFF267F99.toInt(),
-            preproc = 0xFF808080.toInt(),
-            number  = 0xFF098658.toInt(),
+            keyword  = 0xFF0000FF.toInt(),
+            string   = 0xFFA31515.toInt(),
+            comment  = 0xFF008000.toInt(),
+            type     = 0xFF267F99.toInt(),
+            preproc  = 0xFF808080.toInt(),
+            number   = 0xFF098658.toInt(),
+            function = 0xFF795E26.toInt(),
         )
         val DARK = Palette(
-            keyword = 0xFF569CD6.toInt(),
-            string  = 0xFFCE9178.toInt(),
-            comment = 0xFF6A9955.toInt(),
-            type    = 0xFF4EC9B0.toInt(),
-            preproc = 0xFF9B9B9B.toInt(),
-            number  = 0xFFB5CEA8.toInt(),
+            keyword  = 0xFF569CD6.toInt(),
+            string   = 0xFFCE9178.toInt(),
+            comment  = 0xFF6A9955.toInt(),
+            type     = 0xFF4EC9B0.toInt(),
+            preproc  = 0xFF9B9B9B.toInt(),
+            number   = 0xFFB5CEA8.toInt(),
+            function = 0xFFDCDCAA.toInt(),
         )
     }
 }

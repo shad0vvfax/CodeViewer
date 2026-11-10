@@ -31,13 +31,43 @@ object CppHighlighter : Highlighter {
         "_Static_assert","_Thread_local","NULL","nullptr_t",
     )
 
-    // The "built-in" type words. Already in KEYWORDS, but keeping a
-    // separate set would let us paint them teal instead of blue later.
-    // For basic support we leave them blue (VS does the same for most).
+    // Language primitives. VS paints these blue, same as a keyword.
     private val BUILT_IN_TYPES = setOf(
         "bool","char","char8_t","char16_t","char32_t","double","float","int","long","short","signed",
-        "unsigned","void","wchar_t","size_t","ssize_t","ptrdiff_t","intptr_t","uintptr_t",
+        "unsigned","void","wchar_t",
+    )
+
+    // C stdlib and Win32 / COM / MFC types. VS paints these teal, like
+    // user types. Kept as a separate set from BUILT_IN_TYPES so we can
+    // colour them with palette.type instead of palette.keyword.
+    private val LIBRARY_TYPES = setOf(
+        // <stddef.h> / <stdint.h> / <sys/types.h>
+        "size_t","ssize_t","ptrdiff_t","intptr_t","uintptr_t","off_t","time_t","clock_t","pid_t",
+        "mode_t","wchar_t","wint_t","mbstate_t","fpos_t","sig_atomic_t","div_t","ldiv_t","FILE","va_list",
         "int8_t","int16_t","int32_t","int64_t","uint8_t","uint16_t","uint32_t","uint64_t",
+        "int_fast8_t","int_fast16_t","int_fast32_t","int_fast64_t",
+        "uint_fast8_t","uint_fast16_t","uint_fast32_t","uint_fast64_t",
+        "int_least8_t","int_least16_t","int_least32_t","int_least64_t",
+        "uint_least8_t","uint_least16_t","uint_least32_t","uint_least64_t",
+        // Core Win32 integer / pointer aliases
+        "BOOL","BOOLEAN","BYTE","CCHAR","CHAR","WCHAR","TCHAR","SHORT","USHORT","WORD","DWORD","DWORDLONG",
+        "DWORD32","DWORD64","INT","INT8","INT16","INT32","INT64","UINT","UINT8","UINT16","UINT32","UINT64",
+        "LONG","LONG32","LONG64","LONGLONG","ULONG","ULONG32","ULONG64","ULONGLONG","QWORD","FLOAT","DOUBLE",
+        "SIZE_T","SSIZE_T","INT_PTR","UINT_PTR","LONG_PTR","ULONG_PTR","DWORD_PTR","HALF_PTR","UHALF_PTR",
+        // Win32 handles
+        "HANDLE","HWND","HDC","HBITMAP","HBRUSH","HFONT","HICON","HINSTANCE","HKEY","HMENU","HMODULE",
+        "HPALETTE","HPEN","HRGN","HRSRC","HTREEITEM","HLOCAL","HGLOBAL","HGDIOBJ","HKL","HCURSOR",
+        "HRESULT","NTSTATUS","LRESULT","WPARAM","LPARAM","LCID","LANGID","ATOM","SOCKET",
+        // Win32 string pointers
+        "LPSTR","LPCSTR","LPWSTR","LPCWSTR","LPTSTR","LPCTSTR","LPCCH","LPCH","PSTR","PCSTR","PWSTR","PCWSTR",
+        "PTSTR","PCTSTR","BSTR","OLECHAR","LPOLESTR","LPCOLESTR",
+        // Win32 generic pointers / misc
+        "LPVOID","LPCVOID","PVOID","PCVOID","PBYTE","LPBYTE","PBOOL","LPBOOL","LPWORD","LPDWORD","LPLONG",
+        "LPINT","LPUINT","LPFLOAT","LPDOUBLE","LPMSG","LPHANDLE","PHANDLE","PWCHAR","LPFILETIME","FILETIME",
+        "SYSTEMTIME","POINT","POINTL","POINTS","RECT","RECTL","SIZE","SIZEL","COLORREF","COLORMATRIX",
+        "SOCKADDR","SOCKADDR_IN","OVERLAPPED","SECURITY_ATTRIBUTES","SECURITY_DESCRIPTOR","STARTUPINFO",
+        "PROCESS_INFORMATION","CRITICAL_SECTION","SRWLOCK","CONDITION_VARIABLE","GUID","CLSID","IID","REFIID",
+        "HMONITOR","HTHUMBNAIL","HSTRING","VARIANT","SAFEARRAY","IUnknown","IDispatch",
     )
 
     // Types that follow one of these keywords are painted teal.
@@ -52,11 +82,42 @@ object CppHighlighter : Highlighter {
     private val WORD_RE = Regex("""[A-Za-z_][\w]*""")
 
     // PascalCase word followed by `::` or `.` - a type or namespace
-    // qualifier, like `std::vector`, `Foo::bar`, `Logger.Info`. Scoped
-    // so instance access like `obj::Member` (rare) or `ptr->x` is left
-    // alone; the lookbehind keeps `X::Y::Z` from colouring `Y` as a
-    // type after `::`.
+    // qualifier, like `std::vector`, `Foo::bar`, `Logger.Info`. The
+    // lookbehind keeps `X::Y::Z` from colouring `Y` as a type.
     private val QUALIFIED_TYPE = Regex("""(?<![:\w])([A-Z_][A-Za-z0-9_]*)(?=::|\.)""")
+
+    // Identifier appearing in a declaration-ish position: a PascalCase
+    // word followed immediately by `*`, `&`, `>` (end of template arg),
+    // `,` (next parameter / template arg), or whitespace plus another
+    // identifier. Catches `MyClass obj`, `MyClass* ptr`, `const MyClass&
+    // ref`, parameter types `(MyClass arg, OtherClass o)`, template args
+    // `vector<MyType>`, and return types `MyClass getIt()`. Doesn't fire
+    // when the next token is `(` (that's a call), `.` / `::` (handled by
+    // QUALIFIED_TYPE), or `=` / `;` (that's a value reference).
+    private val DECLARATION_TYPE = Regex(
+        """(?<![.:\w])([A-Z_][A-Za-z0-9_]*)(?=\s*[*&,>]|\s+[A-Za-z_])"""
+    )
+
+    // UPPER_SNAKE_CASE identifiers: macros and `#define` constants like
+    // `MAX_PATH`, `WM_CLOSE`, `S_OK`, `PROCESS_ALL_ACCESS`, `NULL`,
+    // `TRUE`, `FALSE`. Requires at least 2 characters so single-letter
+    // template params like `T`, `K`, `V` stay uncoloured.
+    private val MACRO = Regex("""\b([A-Z][A-Z0-9_]+)\b""")
+
+    // Function / method call: identifier immediately followed by `(`.
+    // Keywords that also take a parenthesised head (`if`, `for`,
+    // `while`, `switch`, `sizeof`, `static_cast`, ...) are filtered out
+    // in code before painting.
+    private val CALL = Regex("""\b([A-Za-z_][A-Za-z0-9_]*)\s*\(""")
+
+    // Identifiers that look like a call but aren't user-defined calls;
+    // they keep their keyword colour instead.
+    private val NON_CALL_KEYWORDS = setOf(
+        "if","for","while","switch","return","sizeof","typeid","alignof","alignas",
+        "noexcept","throw","catch","new","delete","do","else","case","typeof","decltype",
+        "static_cast","dynamic_cast","reinterpret_cast","const_cast",
+        "static_assert","defined","requires","concept",
+    )
 
     override fun highlight(text: CharSequence, palette: Palette): Spannable {
         val out = SpannableString(text)
@@ -137,24 +198,50 @@ object CppHighlighter : Highlighter {
             paint(out, s, m.range.last + 1, palette.number)
         }
 
+        // Word pass: primitives / keywords in blue, Win32 and stdlib
+        // library types in teal.
         for (m in WORD_RE.findAll(src)) {
             val start = m.range.first
             if (isInSpan(out, start, palette.string) ||
                 isInSpan(out, start, palette.comment) ||
                 isInSpan(out, start, palette.preproc)) continue
             val word = m.value
-            if (word in BUILT_IN_TYPES || word in KEYWORDS) {
-                paint(out, start, m.range.last + 1, palette.keyword)
+            when {
+                word in BUILT_IN_TYPES -> paint(out, start, m.range.last + 1, palette.keyword)
+                word in KEYWORDS -> paint(out, start, m.range.last + 1, palette.keyword)
+                word in LIBRARY_TYPES -> paint(out, start, m.range.last + 1, palette.type)
             }
         }
 
+        // Explicit-keyword type references: `new Foo`, `class Bar`,
+        // `catch (Exc e)`, ...
         for (m in TYPE_FOLLOWERS.findAll(src)) {
             val g = m.groups[2] ?: continue
-            if (isInSpan(out, g.range.first, palette.string) || isInSpan(out, g.range.first, palette.comment)) continue
-            paint(out, g.range.first, g.range.last + 1, palette.type)
+            if (safeToPaint(out, g.range.first, palette)) {
+                paint(out, g.range.first, g.range.last + 1, palette.type)
+            }
         }
 
+        // `Foo::bar`, `Logger.info` etc.
         for (m in QUALIFIED_TYPE.findAll(src)) {
+            val g = m.groups[1] ?: continue
+            if (safeToPaint(out, g.range.first, palette)) {
+                paint(out, g.range.first, g.range.last + 1, palette.type)
+            }
+        }
+
+        // `MyClass obj;`, `MyClass* ptr`, parameter types.
+        for (m in DECLARATION_TYPE.findAll(src)) {
+            val g = m.groups[1] ?: continue
+            if (safeToPaint(out, g.range.first, palette)) {
+                paint(out, g.range.first, g.range.last + 1, palette.type)
+            }
+        }
+
+        // UPPER_SNAKE macros / `#define` constants. Runs after the type
+        // passes so Win32 UPPER_SNAKE types (DWORD, HRESULT, ...) keep
+        // their type colour.
+        for (m in MACRO.findAll(src)) {
             val g = m.groups[1] ?: continue
             val start = g.range.first
             if (isInSpan(out, start, palette.string) ||
@@ -162,11 +249,33 @@ object CppHighlighter : Highlighter {
                 isInSpan(out, start, palette.preproc) ||
                 isInSpan(out, start, palette.keyword) ||
                 isInSpan(out, start, palette.type)) continue
-            paint(out, start, g.range.last + 1, palette.type)
+            paint(out, start, g.range.last + 1, palette.preproc)
+        }
+
+        // Function / method call names: identifier immediately followed
+        // by `(`, unless the identifier is a control-flow keyword.
+        for (m in CALL.findAll(src)) {
+            val g = m.groups[1] ?: continue
+            val word = g.value
+            if (word in NON_CALL_KEYWORDS || word in KEYWORDS || word in BUILT_IN_TYPES) continue
+            val start = g.range.first
+            if (isInSpan(out, start, palette.string) ||
+                isInSpan(out, start, palette.comment) ||
+                isInSpan(out, start, palette.preproc) ||
+                isInSpan(out, start, palette.keyword) ||
+                isInSpan(out, start, palette.type)) continue
+            paint(out, start, g.range.last + 1, palette.function)
         }
 
         return out
     }
+
+    private fun safeToPaint(out: Spannable, at: Int, palette: Palette): Boolean =
+        !isInSpan(out, at, palette.string) &&
+        !isInSpan(out, at, palette.comment) &&
+        !isInSpan(out, at, palette.preproc) &&
+        !isInSpan(out, at, palette.keyword) &&
+        !isInSpan(out, at, palette.type)
 
     private data class RawStart(val isRaw: Boolean, val prefixLen: Int, val delimiter: String)
 
