@@ -59,6 +59,26 @@ object VbHighlighter : Highlighter {
     private val PASCAL_STATIC_TYPE = Regex("""(?<![.\w])([A-Z][a-z][A-Za-z0-9_]*)\.""")
     private val PASCAL_ATTRIBUTE_TYPE = Regex("""[<\[]\s*([A-Z][a-z][A-Za-z0-9_]*)""")
 
+    // UPPER_SNAKE_CASE constants: `Const MAX_RETRIES = 5`, P/Invoke
+    // flag macros like `PROCESS_ALL_ACCESS`, `FILE_SHARE_READ`, VK
+    // key codes. Requires 2+ characters so stay out of the way of
+    // single-letter generic params `T` / `K`.
+    private val MACRO = Regex("""\b([A-Z][A-Z0-9_]+)\b""")
+
+    // Function / method call: `Name(` or `Name (`. VB uses parens
+    // everywhere (a Sub call or an array access are both `Name(...)`
+    // and the highlighter can't tell them apart without a symbol
+    // table; colouring both as "function" is the closest we get and
+    // matches VS. Flow-control pseudo-calls (`If`, `While`, ...) are
+    // filtered via NON_CALL_KEYWORDS.
+    private val CALL = Regex("""\b([A-Za-z_][A-Za-z0-9_]*)\s*\(""")
+
+    private val NON_CALL_KEYWORDS_LC = setOf(
+        "if","for","while","select","case","catch","using","set","get","let","return","throw",
+        "new","gettype","typeof","nameof","directcast","trycast","ctype","addressof","isnot","is",
+        "nothing","dim","redim","erase",
+    )
+
     override fun highlight(text: CharSequence, palette: Palette): Spannable {
         val out = SpannableString(text)
         val src = text.toString()
@@ -132,17 +152,38 @@ object VbHighlighter : Highlighter {
             for (m in re.findAll(src)) {
                 val g = m.groups[1] ?: continue
                 val start = g.range.first
-                if (isInSpan(out, start, palette.string) ||
-                    isInSpan(out, start, palette.comment) ||
-                    isInSpan(out, start, palette.preproc) ||
-                    isInSpan(out, start, palette.keyword) ||
-                    isInSpan(out, start, palette.type)) continue
+                if (!safeToPaint(out, start, palette)) continue
                 paint(out, start, g.range.last + 1, palette.type)
             }
         }
 
+        // UPPER_SNAKE constants / P/Invoke flag macros.
+        for (m in MACRO.findAll(src)) {
+            val g = m.groups[1] ?: continue
+            val start = g.range.first
+            if (!safeToPaint(out, start, palette)) continue
+            paint(out, start, g.range.last + 1, palette.preproc)
+        }
+
+        // Function / method call names.
+        for (m in CALL.findAll(src)) {
+            val g = m.groups[1] ?: continue
+            val wordLc = g.value.lowercase()
+            if (wordLc in NON_CALL_KEYWORDS_LC || wordLc in KEYWORDS_LC || wordLc in BUILT_IN_TYPES) continue
+            val start = g.range.first
+            if (!safeToPaint(out, start, palette)) continue
+            paint(out, start, g.range.last + 1, palette.function)
+        }
+
         return out
     }
+
+    private fun safeToPaint(out: Spannable, at: Int, palette: Palette): Boolean =
+        !isInSpan(out, at, palette.string) &&
+        !isInSpan(out, at, palette.comment) &&
+        !isInSpan(out, at, palette.preproc) &&
+        !isInSpan(out, at, palette.keyword) &&
+        !isInSpan(out, at, palette.type)
 
     private fun isDirectiveStart(text: String, i: Int): Boolean {
         var k = i - 1

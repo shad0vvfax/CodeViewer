@@ -89,6 +89,50 @@ class CppParserTest {
     }
 
     @Test
+    fun windowsStyleFunctions() {
+        val src = """
+            #include <windows.h>
+
+            BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID reserved);
+            HANDLE OpenProcessHandle(DWORD pid);
+            void __stdcall MyCallback(HWND hwnd, UINT msg);
+        """.trimIndent()
+        val r = CppParser.parse(src)
+        val names = r.fileLevel.map { it.name }
+        assertTrue("DllMain missing: $names", names.contains("DllMain"))
+        assertTrue("OpenProcessHandle missing: $names", names.contains("OpenProcessHandle"))
+        assertTrue("MyCallback missing: $names", names.contains("MyCallback"))
+    }
+
+    @Test
+    fun outOfClassDefinitionsRouteToOwningType() {
+        val src = """
+            class Logger {
+            public:
+                Logger();
+                ~Logger();
+                void log(const char* msg);
+            private:
+                int _n;
+            };
+
+            Logger::Logger() : _n(0) {}
+            Logger::~Logger() {}
+            void Logger::log(const char* msg) { }
+        """.trimIndent()
+        val r = CppParser.parse(src)
+        val logger = r.types.first { it.name == "Logger" }
+        val kinds = logger.members.map { it.kind + ":" + it.name }
+        // Each member appears exactly once - the out-of-class defn
+        // replaces the in-class decl so the dropdown jumps to the
+        // implementation.
+        assertTrue("Constructor missing: $kinds", kinds.contains("Constructor:Logger"))
+        assertTrue("Destructor missing: $kinds", kinds.contains("Destructor:~Logger"))
+        assertTrue("log missing: $kinds", kinds.contains("Function:log"))
+        assertTrue("fileLevel should be empty: ${r.fileLevel}", r.fileLevel.isEmpty())
+    }
+
+    @Test
     fun ignoresBlockComments() {
         val src = """
             /* a block comment that

@@ -56,6 +56,33 @@ object CsharpHighlighter : Highlighter {
     private val PASCAL_STATIC_TYPE = Regex("""(?<![.\w])([A-Z][a-z][A-Za-z0-9_]*)\.""")
     private val PASCAL_ATTRIBUTE_TYPE = Regex("""[\[<]\s*([A-Z][a-z][A-Za-z0-9_]*)""")
 
+    // PascalCase word in a declaration-ish position: followed by `?`
+    // (nullable), `>` (end of template arg), `,`, or whitespace + an
+    // identifier. Catches types in `MyClass obj`, `List<MyType>`,
+    // `Dictionary<K, MyType>`, `MyType? nullable`, parameter lists
+    // `(MyClass arg, OtherClass o)`, and return types `MyClass
+    // GetIt()`. Doesn't fire on `MyClass.Prop` (handled by STATIC),
+    // `MyClass(` (that's a ctor call), or `MyClass;` (a reference).
+    private val DECLARATION_TYPE = Regex(
+        """(?<![.:\w])([A-Z][a-z][A-Za-z0-9_]*)(?=\??\s*[,>]|\??\s+[A-Za-z_])"""
+    )
+
+    // UPPER_SNAKE_CASE constants: `MAX_SIZE`, `DEFAULT_CAPACITY`,
+    // common P/Invoke flags like `PROCESS_ALL_ACCESS`. Requires 2+
+    // chars so single-letter template params `T` / `K` stay default.
+    private val MACRO = Regex("""\b([A-Z][A-Z0-9_]+)\b""")
+
+    // Function / method call: identifier immediately followed by `(`.
+    // Flow-control and cast keywords (`if`, `for`, `while`, `switch`,
+    // `typeof`, `nameof`, `sizeof`, `checked`, `unchecked`, ...) are
+    // filtered out via NON_CALL_KEYWORDS so they stay blue.
+    private val CALL = Regex("""\b([A-Za-z_][A-Za-z0-9_]*)\s*\(""")
+
+    private val NON_CALL_KEYWORDS = setOf(
+        "if","for","foreach","while","switch","return","typeof","nameof","sizeof","checked","unchecked",
+        "throw","catch","new","using","lock","fixed","stackalloc","await","default","is","as","when",
+    )
+
     override fun highlight(text: CharSequence, palette: Palette): Spannable {
         val out = SpannableString(text)
         val src = text.toString()
@@ -145,23 +172,46 @@ object CsharpHighlighter : Highlighter {
             paint(out, g.range.first, g.range.last + 1, palette.type)
         }
 
-        // Static-access and attribute PascalCase passes - see pattern
-        // comments above for scope.
-        for (re in arrayOf(PASCAL_STATIC_TYPE, PASCAL_ATTRIBUTE_TYPE)) {
+        // Static-access, attribute and declaration-position PascalCase
+        // passes - see pattern comments above for scope.
+        for (re in arrayOf(PASCAL_STATIC_TYPE, PASCAL_ATTRIBUTE_TYPE, DECLARATION_TYPE)) {
             for (m in re.findAll(src)) {
                 val g = m.groups[1] ?: continue
                 val start = g.range.first
-                if (isInSpan(out, start, palette.string) ||
-                    isInSpan(out, start, palette.comment) ||
-                    isInSpan(out, start, palette.preproc) ||
-                    isInSpan(out, start, palette.keyword) ||
-                    isInSpan(out, start, palette.type)) continue
+                if (!safeToPaint(out, start, palette)) continue
                 paint(out, start, g.range.last + 1, palette.type)
             }
         }
 
+        // UPPER_SNAKE constants / `const` identifiers. Runs after the
+        // type passes so an UPPER_SNAKE type reference (rare in C#)
+        // would still keep its type colour.
+        for (m in MACRO.findAll(src)) {
+            val g = m.groups[1] ?: continue
+            val start = g.range.first
+            if (!safeToPaint(out, start, palette)) continue
+            paint(out, start, g.range.last + 1, palette.preproc)
+        }
+
+        // Method / constructor call names.
+        for (m in CALL.findAll(src)) {
+            val g = m.groups[1] ?: continue
+            val word = g.value
+            if (word in NON_CALL_KEYWORDS || word in KEYWORDS || word in BUILT_IN_TYPES) continue
+            val start = g.range.first
+            if (!safeToPaint(out, start, palette)) continue
+            paint(out, start, g.range.last + 1, palette.function)
+        }
+
         return out
     }
+
+    private fun safeToPaint(out: Spannable, at: Int, palette: Palette): Boolean =
+        !isInSpan(out, at, palette.string) &&
+        !isInSpan(out, at, palette.comment) &&
+        !isInSpan(out, at, palette.preproc) &&
+        !isInSpan(out, at, palette.keyword) &&
+        !isInSpan(out, at, palette.type)
 
     private fun isDirectiveStart(src: String, i: Int): Boolean {
         var k = i - 1

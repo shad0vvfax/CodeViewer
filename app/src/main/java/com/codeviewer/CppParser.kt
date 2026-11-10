@@ -25,12 +25,21 @@ object CppParser : CodeParser {
         """^\s*(?:template\s*<[^>]*>\s*)?(class|struct|union|enum\s+class|enum\s+struct|enum)\s+(?:$CLASS_MOD\s+)*(\w+)"""
     )
 
+    // Known calling-convention / annotation macros that appear between
+    // the return type and the function name in Windows / COM / MSVC
+    // code. Having an explicit list beats a blanket UPPER_CASE match -
+    // the latter happily eats legitimate return types like `BOOL`,
+    // `HANDLE`, `DWORD`, leaving the parser with no return type and
+    // making the function invisible.
+    private const val CALL_CONV = """(?:WINAPI|APIENTRY|CALLBACK|WINAPIV|STDMETHODCALLTYPE|STDAPICALLTYPE|STDAPIVCALLTYPE|STDMETHODIMP|STDMETHODIMP_\([^)]*\)|__cdecl|__stdcall|__fastcall|__thiscall|__vectorcall|__clrcall|__declspec\s*\([^)]*\))"""
+
     // Function-like: optional template, modifiers and return type, then
-    // `name(...)`. Members on a class body line (`void foo();`) and
-    // definitions (`void foo() {`) both match; consumeBraces decides
+    // `name(...)` or `Class::name(...)` or `~Name(...)` or
+    // `operator X(...)`. Members on a class body line (`void foo();`)
+    // and definitions (`void foo() {`) both match; consumeBraces decides
     // whether a body opens.
     private val FUNC_LIKE = Regex(
-        """^\s*(?:template\s*<[^>]*>\s*)?(?:(?:inline|static|virtual|explicit|constexpr|consteval|constinit|friend|extern|noexcept|override|final|public|private|protected|[A-Z_][A-Z0-9_]*)\s+)*([\w:<>,\s*&]+?\s+[*&]*)?(\w+|operator\s*\S+)\s*\(([^)]*)\)\s*(?:const|noexcept|override|final|\s)*"""
+        """^\s*(?:template\s*<[^>]*>\s*)?(?:(?:inline|static|virtual|explicit|constexpr|consteval|constinit|friend|extern|noexcept|override|final|public|private|protected|$CALL_CONV)\s+)*([\w:<>,\s*&]+?\s+[*&]*)?(~?\w+(?:::~?\w+)*|operator\s*\S+)\s*\(([^)]*)\)\s*(?:const|noexcept|override|final|=\s*0|=\s*default|=\s*delete|\s)*"""
     )
 
     private val ACCESS_SPECIFIER = Regex("""^\s*(public|private|protected)\s*:\s*$""")
@@ -63,7 +72,7 @@ object CppParser : CodeParser {
             flat += t
             for (n in t.nestedTypes) walk(n)
         }
-        for (t in state.topTypes) walk(t)
+        for (t in state.finalizeTopTypes()) walk(t)
 
         return ParseResult(flat.toList(), state.fileLevel.toList())
     }
@@ -105,7 +114,7 @@ object CppParser : CodeParser {
                         }
                     }
                 }
-                state.typeStack.addLast(builder)
+                state.openType(builder)
                 state.pendingScope = ScopeKind.TYPE
                 return
             }
@@ -125,14 +134,31 @@ object CppParser : CodeParser {
         // file / namespace scope.
         FUNC_LIKE.find(trimmed)?.let { m ->
             val retRaw = m.groupValues[1].trim()
-            val name = m.groupValues[2].trim()
+            val qualifiedName = m.groupValues[2].trim()
             val params = m.groupValues[3].trim()
-            if (name in KEYWORD_NAMES) return@let
-            // No return type AND not a known constructor / destructor
+
+            // Strip any `Class::` prefix so the dropdown label reads
+            // `log` not `Logger::log`; keep the qualifier separately
+            // so an out-of-class definition can be routed to the right
+            // parent type when we find one.
+            val lastSep = qualifiedName.lastIndexOf("::")
+            val parentQual = if (lastSep >= 0) qualifiedName.substring(0, lastSep) else ""
+            val localName = if (lastSep >= 0) qualifiedName.substring(lastSep + 2) else qualifiedName
+
+            if (localName in KEYWORD_NAMES || parentQual in KEYWORD_NAMES) return@let
+
+            val isDestructor = localName.startsWith("~")
+            val isCtorOrDtor = when {
+                isDestructor -> true
+                parentQual.isNotEmpty() -> localName == parentQual.substringAfterLast("::")
+                currentType != null -> localName == currentType.name
+                else -> false
+            }
+            val isOperator = localName.startsWith("operator")
+
+            // No return type AND not a known ctor / dtor / operator
             // pattern means this is probably a call, not a declaration.
-            val isDestructor = name.startsWith("~")
-            val isCtorOrDtor = currentType != null && (name == currentType.name || name == "~${currentType.name}")
-            if (retRaw.isEmpty() && !isCtorOrDtor && !isDestructor && !name.startsWith("operator")) return@let
+            if (retRaw.isEmpty() && !isCtorOrDtor && !isOperator) return@let
 
             val kind = when {
                 isDestructor -> "Destructor"
@@ -140,17 +166,50 @@ object CppParser : CodeParser {
                 else -> "Function"
             }
             val sig = buildString {
-                append(name)
+                append(localName)
                 append('(').append(params).append(')')
                 if (retRaw.isNotEmpty() && kind == "Function") append(" : ").append(retRaw)
             }.replace(Regex("\\s+"), " ")
-            val node = MemberNode(kind, name, sig, lineNo)
+            val node = MemberNode(kind, localName, sig, lineNo)
 
-            if (currentType != null && state.pendingScope == null) {
-                currentType.members += node
-            } else if (currentType == null) {
-                state.fileLevel += node
+            // Routing:
+            //   * inside a type body -> that type's members
+            //   * out-of-class defn `Class::method(...)` -> the previously
+            //     parsed type with that name, when we can find it; else
+            //     file level with the qualified name as a hint
+            //   * else -> file level
+            val routed = when {
+                currentType != null && state.pendingScope == null -> {
+                    currentType.members += node; true
+                }
+                currentType == null && parentQual.isNotEmpty() -> {
+                    val host = state.findType(parentQual.substringAfterLast("::"))
+                    if (host != null) {
+                        // If the class body already declared the same
+                        // method, replace the stale decl line with the
+                        // definition line so the dropdown jumps the
+                        // user to the implementation, not the header
+                        // signature.
+                        val existing = host.members.indexOfFirst {
+                            it.name == node.name && it.kind == node.kind
+                        }
+                        if (existing >= 0) {
+                            host.members[existing] = node
+                        } else {
+                            host.members += node
+                        }
+                    } else {
+                        state.fileLevel += MemberNode(kind, qualifiedName, "$qualifiedName($params)" + if (retRaw.isNotEmpty() && kind == "Function") " : $retRaw" else "", lineNo)
+                    }
+                    true
+                }
+                currentType == null -> {
+                    state.fileLevel += node; true
+                }
+                else -> false
             }
+            if (!routed) return@let
+
             // Mark a pending body - consumeBraces will clear this on a
             // `;` (declaration only) or open it on `{` (definition).
             if (state.pendingScope == null) state.pendingScope = ScopeKind.METHOD_OR_BLOCK
@@ -167,9 +226,23 @@ object CppParser : CodeParser {
         val namespaceStack = ArrayDeque<String>()
         val typeStack = ArrayDeque<TypeBuilder>()
         val scopeStack = ArrayDeque<ScopeKind>()
-        val topTypes = mutableListOf<TypeNode>()
+        val rootBuilders = mutableListOf<TypeBuilder>()
+        // Every type we've ever opened, kept alive after its brace
+        // closes so out-of-class definitions like `void Logger::log(...)`
+        // can still hang members on it.
+        val allBuilders = mutableListOf<TypeBuilder>()
         val fileLevel = mutableListOf<MemberNode>()
         var pendingScope: ScopeKind? = null
+
+        fun openType(builder: TypeBuilder) {
+            val parent = typeStack.lastOrNull()
+            if (parent != null) parent.nestedBuilders += builder else rootBuilders += builder
+            typeStack.addLast(builder)
+            allBuilders += builder
+        }
+
+        fun findType(name: String): TypeBuilder? =
+            allBuilders.firstOrNull { it.name == name }
 
         fun consumeBraces(text: String) {
             var i = 0
@@ -182,7 +255,7 @@ object CppParser : CodeParser {
                     }
                     '}' -> {
                         when (scopeStack.removeLastOrNull()) {
-                            ScopeKind.TYPE -> closeTopType()
+                            ScopeKind.TYPE -> typeStack.removeLastOrNull()
                             ScopeKind.NAMESPACE -> {
                                 if (namespaceStack.isNotEmpty()) namespaceStack.removeLast()
                             }
@@ -191,7 +264,7 @@ object CppParser : CodeParser {
                     }
                     ';' -> {
                         when (pendingScope) {
-                            ScopeKind.TYPE -> { closeTopType(); pendingScope = null }
+                            ScopeKind.TYPE -> { typeStack.removeLastOrNull(); pendingScope = null }
                             ScopeKind.METHOD_OR_BLOCK -> pendingScope = null
                             ScopeKind.NAMESPACE -> pendingScope = null
                             null -> { /* nothing */ }
@@ -202,16 +275,11 @@ object CppParser : CodeParser {
             }
         }
 
-        private fun closeTopType() {
-            val builder = typeStack.removeLastOrNull() ?: return
-            val node = builder.build()
-            val parent = typeStack.lastOrNull()
-            if (parent != null) parent.nested += node else topTypes += node
+        fun closeAllOpenTypes() {
+            while (typeStack.isNotEmpty()) typeStack.removeLast()
         }
 
-        fun closeAllOpenTypes() {
-            while (typeStack.isNotEmpty()) closeTopType()
-        }
+        fun finalizeTopTypes(): List<TypeNode> = rootBuilders.map { it.build() }
     }
 
     private fun normalizeTypeKind(raw: String): String = when (raw.lowercase()) {
@@ -294,8 +362,8 @@ object CppParser : CodeParser {
         val startLine: Int,
     ) {
         val members = mutableListOf<MemberNode>()
-        val nested = mutableListOf<TypeNode>()
+        val nestedBuilders = mutableListOf<TypeBuilder>()
         fun build(): TypeNode =
-            TypeNode(kind, name, qualifiedName, startLine, members.toList(), nested.toList())
+            TypeNode(kind, name, qualifiedName, startLine, members.toList(), nestedBuilders.map { it.build() })
     }
 }
