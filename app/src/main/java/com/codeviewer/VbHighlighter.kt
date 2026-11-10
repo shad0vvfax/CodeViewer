@@ -40,8 +40,11 @@ object VbHighlighter : Highlighter {
         """\b(As|Inherits|Implements|Of|Is|IsNot|New|GetType|TryCast|DirectCast|CType)\s+([\w.]+)""",
         RegexOption.IGNORE_CASE
     )
+    // VB hex / octal / binary literals start with `&`, which isn't a
+    // word character, so `\b` can't anchor the left side. Use a
+    // lookbehind/lookahead of "no word char or dot" instead.
     private val NUMBER_RE = Regex(
-        """\b(?:&H[0-9A-Fa-f]+|&O[0-7]+|&B[01]+|\d+(?:\.\d+)?(?:[EeDd][+-]?\d+)?)[LlDdFfRr!#%@]?\b"""
+        """(?<![\w.])(?:&H[0-9A-Fa-f]+|&O[0-7]+|&B[01]+|\d+(?:\.\d+)?(?:[EeDd][+-]?\d+)?)[LlDdFfRr!#%@]?(?![\w.])"""
     )
     private val WORD_RE = Regex("""[A-Za-z_][\w]*""")
 
@@ -159,11 +162,16 @@ object VbHighlighter : Highlighter {
             }
         }
 
-        // UPPER_SNAKE constants / P/Invoke flag macros.
+        // UPPER_SNAKE constants / P/Invoke flag macros. Skip when the
+        // identifier is the NAME being declared (`Const FOO = ...`,
+        // `Dim FOO As ...`, `Sub FOO(...)`, `Function FOO(...)`,
+        // `Property FOO As ...`, etc.) - VS leaves declaration names
+        // default and only colours the identifier at use sites.
         for (m in MACRO.findAll(src)) {
             val g = m.groups[1] ?: continue
             val start = g.range.first
             if (!safeToPaint(out, start, palette)) continue
+            if (isVbDeclarationName(src, start)) continue
             paint(out, start, g.range.last + 1, palette.preproc)
         }
 
@@ -186,6 +194,27 @@ object VbHighlighter : Highlighter {
         !isInSpan(out, at, palette.preproc) &&
         !isInSpan(out, at, palette.keyword) &&
         !isInSpan(out, at, palette.type)
+
+    // Walks backward from `at` over whitespace, then reads one word,
+    // and returns true when that word is a VB declaration introducer
+    // (`Const`, `Dim`, `Sub`, `Function`, `Property`, `Event`,
+    // `Declare`, `Delegate`, `Enum`, `Class`, `Structure`, `Module`,
+    // `Interface`). Lets the MACRO pass leave the declared name itself
+    // uncoloured while still painting references at use sites.
+    private fun isVbDeclarationName(src: String, at: Int): Boolean {
+        var k = at - 1
+        while (k >= 0 && (src[k] == ' ' || src[k] == '\t')) k--
+        if (k < 0) return false
+        val wordEnd = k + 1
+        while (k >= 0 && (src[k].isLetter() || src[k].isDigit() || src[k] == '_')) k--
+        val word = src.substring(k + 1, wordEnd).lowercase()
+        return word in DECLARATION_KEYWORDS_LC
+    }
+
+    private val DECLARATION_KEYWORDS_LC = setOf(
+        "const","dim","sub","function","property","event","declare","delegate",
+        "enum","class","structure","module","interface",
+    )
 
     private fun isDirectiveStart(text: String, i: Int): Boolean {
         var k = i - 1
