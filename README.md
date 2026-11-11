@@ -2,56 +2,88 @@
 
 An Android app for reading source files with a Visual‑Studio‑style
 navigation bar: a **Type** dropdown on the left (Class / Module /
-Structure / Interface / Enum / Record / Section) and a **Member**
-dropdown on the right (Method / Sub / Function / Property / Event /
-Field / Constructor / Procedure / Label / Macro / Enum value / …).
-Picking an entry jumps the code view to that declaration and briefly
-flashes the line so you can see where you landed.
+Structure / Interface / Enum / Record / Union / Section) and a
+**Member** dropdown on the right (Method / Sub / Function / Property /
+Event / Field / Constructor / Destructor / Procedure / Label / Macro /
+Enum value / …). Picking an entry jumps the code view to that
+declaration and briefly flashes the line so you can see where you
+landed.
 
 Supported languages so far:
 
 - Visual Basic .NET (`.vb`)
 - C# (`.cs`)
+- C / C++ (`.c`, `.cc`, `.cpp`, `.cxx`, `.c++`, `.h`, `.hh`, `.hpp`,
+  `.hxx`, `.h++`, `.ipp`, `.tpp`, `.inl`)
 - x86 / x86‑64 assembly, MASM and NASM dialects (`.asm`, `.s`,
   `.inc`, `.nasm`, `.masm`)
 
 ## Features
 
 - Open any supported file via the system file picker, or "Open with…"
-  from a file manager (the manifest registers the file extensions
-  above).
-- Paste code directly if you don't want to save a file first; a small
-  radio picker lets you choose VB.NET / C# / Asm for the paste.
-- Visual Studio–style syntax colouring: blue keywords, brick strings,
-  green comments, teal types and registers, muted preprocessor
-  directives. Automatic light / dark palette from the system theme.
-- Structural parser recognises namespaces, nested types, generics,
-  auto‑ and full properties, constructors, expression‑bodied members,
-  VB `_` and implicit line continuation, multi‑line signatures broken
-  after `,` or before `)`, MASM `PROC`s, NASM local‑label filtering,
-  and more.
+  from a file manager (the manifest registers every extension above).
+- Paste code directly if you don't want to save a file first; a radio
+  picker on the paste dialog lets you choose VB.NET / C# / C/C++ / Asm.
+- Visual Studio–style syntax colouring with an automatic light / dark
+  palette from the system theme:
+  - Blue keywords and language primitives.
+  - Teal types, including user‑defined types in declaration /
+    cast / `sizeof` / `template arg` positions, static type access
+    (`Marshal.GetLastWin32Error`, `std::vector`), attribute names
+    (`[DllImport]`, `<Flags>`), the full stdlib / `<stdint.h>`
+    set, and the Microsoft pointer‑typedef conventions
+    (`PIMAGE_*`, `PFN_*`, `PPEB*`, `PLIST_*`, `PWSTR`, `PDWORD`,
+    `LPCWSTR`, `HANDLE`, `HWND`, `HRESULT`, `LPARAM`, …).
+  - Preprocessor‑grey `#include` / `#define` / `#if…` directives
+    (with trailing `// comment` still painted green), plus
+    UPPER_SNAKE macro and `#define` constant references.
+  - Mint numbers including VB `&H` / `&O` / `&B` literals with the
+    full typed‑literal suffix set (`US` / `UI` / `UL` / `S` / `I` /
+    `L` / `F` / `R` / `D`).
+  - Gold function / method call names, control‑flow keywords
+    excluded so `if (…)` stays blue.
+  - MSVC extensions (`__declspec`, `__cdecl`, `__stdcall`,
+    `__forceinline`, `__try`, `__uuidof`, …) and Win32 / COM
+    calling‑convention annotations (`WINAPI`, `APIENTRY`,
+    `CALLBACK`, `NTAPI`, `STDMETHODIMP`, …) painted like keywords.
+- Structural parser recognises namespaces, nested types, generics /
+  templates, auto‑ and full properties, constructors, destructors,
+  expression‑bodied members, VB `_` and implicit line continuation,
+  multi‑line signatures broken after `,` or before `)`, C++
+  out‑of‑class definitions (`void Logger::log(...)` routes to
+  `Logger` and replaces any in‑class declaration's line so the
+  jump lands on the implementation), MASM `PROC`s, NASM
+  local‑label filtering, and more.
+- Toolbar overflow menu:
+  - **Search** — incremental find with match count, previous / next
+    navigation, highlight of all matches and a brighter highlight
+    on the current one.
+  - **Line numbers** — toggle a gutter beside the code.
 - Async load with a progress overlay (Reading / Parsing / Colouring
   stages) so large files don't show a black screen.
 - RecyclerView‑backed viewer with per‑line highlighting so scrolling
-  and dropdown jumps stay smooth on large files.
+  and dropdown jumps stay smooth on files of any size.
 
 ## Layout of the project
 
 | Path | Purpose |
 | ---- | ------- |
-| `app/src/main/java/com/vbviewer/MainActivity.kt` | File picker / paste entry point. |
-| `app/src/main/java/com/vbviewer/ViewerActivity.kt` | Viewer with the two navigation dropdowns. |
-| `app/src/main/java/com/vbviewer/CodeLineAdapter.kt` | RecyclerView adapter that renders one syntax‑highlighted line per row. |
-| `app/src/main/java/com/vbviewer/CodeOutline.kt` | Shared outline types (`ParseResult`, `TypeNode`, `MemberNode`), `Palette`, and the `Language` enum + `LanguageSupport` dispatcher. |
-| `app/src/main/java/com/vbviewer/VbParser.kt` | Line‑based structural parser for VB.NET. |
-| `app/src/main/java/com/vbviewer/VbHighlighter.kt` | VB.NET syntax colouriser (returns a `Spannable`). |
-| `app/src/main/java/com/vbviewer/CsharpParser.kt` | Brace‑depth structural parser for C#. |
-| `app/src/main/java/com/vbviewer/CsharpHighlighter.kt` | C# syntax colouriser. |
-| `app/src/main/java/com/vbviewer/AsmParser.kt` | Line‑based parser for MASM / NASM assembly. |
-| `app/src/main/java/com/vbviewer/AsmHighlighter.kt` | Assembly syntax colouriser (mnemonics, registers, directives). |
-| `app/src/test/java/com/vbviewer/VbParserTest.kt` | JUnit tests for the VB parser (18 cases). |
-| `app/src/test/java/com/vbviewer/CsharpParserTest.kt` | JUnit tests for the C# parser (8 cases). |
-| `app/src/test/java/com/vbviewer/AsmParserTest.kt` | JUnit tests for the assembly parser (6 cases). |
+| `app/src/main/java/com/codeviewer/MainActivity.kt` | File picker / paste entry point. |
+| `app/src/main/java/com/codeviewer/ViewerActivity.kt` | Viewer with the two navigation dropdowns, toolbar menu, and search bar. |
+| `app/src/main/java/com/codeviewer/CodeLineAdapter.kt` | RecyclerView adapter that renders one syntax‑highlighted line per row, with optional gutter and search‑match painting. |
+| `app/src/main/java/com/codeviewer/CodeOutline.kt` | Shared outline types (`ParseResult`, `TypeNode`, `MemberNode`), `Palette`, and the `Language` enum + `LanguageSupport` dispatcher. |
+| `app/src/main/java/com/codeviewer/VbParser.kt` | Line‑based structural parser for VB.NET. |
+| `app/src/main/java/com/codeviewer/VbHighlighter.kt` | VB.NET syntax colouriser. |
+| `app/src/main/java/com/codeviewer/CsharpParser.kt` | Brace‑depth structural parser for C#. |
+| `app/src/main/java/com/codeviewer/CsharpHighlighter.kt` | C# syntax colouriser. |
+| `app/src/main/java/com/codeviewer/CppParser.kt` | Brace‑depth structural parser for C / C++, with out‑of‑class definition routing. |
+| `app/src/main/java/com/codeviewer/CppHighlighter.kt` | C / C++ syntax colouriser. |
+| `app/src/main/java/com/codeviewer/AsmParser.kt` | Line‑based parser for MASM / NASM assembly. |
+| `app/src/main/java/com/codeviewer/AsmHighlighter.kt` | Assembly syntax colouriser. |
+| `app/src/test/java/com/codeviewer/VbParserTest.kt` | JUnit tests for the VB parser (18 cases). |
+| `app/src/test/java/com/codeviewer/CsharpParserTest.kt` | JUnit tests for the C# parser (8 cases). |
+| `app/src/test/java/com/codeviewer/CppParserTest.kt` | JUnit tests for the C / C++ parser (7 cases). |
+| `app/src/test/java/com/codeviewer/AsmParserTest.kt` | JUnit tests for the assembly parser (6 cases). |
 | `samples/Sample.vb` | A tiny VB.NET file to try it out. |
 | `samples/Sample.cs` | A tiny C# file to try it out. |
 | `samples/Sample.asm` | A tiny NASM x86‑64 file to try it out. |
@@ -106,8 +138,8 @@ any Android tooling:
 ./gradlew :app:testDebugUnitTest
 ```
 
-Runs the VB, C# and assembly parser suites (32 cases total) and
-finishes in seconds.
+Runs the VB, C#, C / C++ and assembly parser suites (39 cases total)
+and finishes in seconds.
 
 ## How the navigation works
 
@@ -118,7 +150,7 @@ finishes in seconds.
 - For each `TypeNode`, its members — this fills the **right** dropdown
   after the type is picked.
 - A synthetic "(File level)" bucket for members declared outside any
-  type.
+  type (free functions, top‑level assembly labels, etc.).
 
 Choosing a member calls `LinearLayoutManager.scrollToPositionWithOffset`
 on the RecyclerView — an O(1) snap scroll, no animation — and a
@@ -129,12 +161,20 @@ and jumps stay smooth on multi‑thousand‑line files.
 
 ## Limitations
 
-The parsers are regex + line/brace based, not full grammars. They
+The parsers are regex + line / brace based, not full grammars. They
 handle what Visual Studio's navigation dropdowns show — including VB's
 ` _` and implicit line continuation, multi‑line signatures broken
 after `,` or before `)`, C# auto‑properties and expression‑bodied
-members with `{` on the next line, and NASM local‑label filtering —
-but can still be fooled by very unusual formatting, deeply
-pathological preprocessor macros or heavy templating. If you find a
-real file that the outline mangles, add it to the corresponding
-`*ParserTest.kt` and open a PR.
+members with `{` on the next line, C / C++ out‑of‑class definitions
+and destructors, NASM local‑label filtering, and more — but can still
+be fooled by very unusual formatting, deeply pathological preprocessor
+macros or heavy templating. If you find a real file that the outline
+mangles, add it to the corresponding `*ParserTest.kt` and open a PR.
+
+Similarly the highlighters are regex‑based, not semantic. The rules
+match what VS and VS Code approximate for files without a language
+server: user types in declaration / cast / `sizeof` positions, Windows
+pointer‑typedef conventions, UPPER_SNAKE macros skipped at their own
+declaration site (so `Private Const FOO As Integer = &H30` leaves
+`FOO` default), and so on. True local‑variable / parameter semantic
+tokens would need clangd / Roslyn and aren't attempted.
