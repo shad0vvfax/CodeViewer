@@ -42,9 +42,21 @@ object VbHighlighter : Highlighter {
     )
     // VB hex / octal / binary literals start with `&`, which isn't a
     // word character, so `\b` can't anchor the left side. Use a
-    // lookbehind/lookahead of "no word char or dot" instead.
+    // lookbehind / lookahead of "no word char or dot" instead.
+    //
+    // Suffix set covers every typed-literal letter VB.NET recognises:
+    //   S / US    - Short / UShort
+    //   I / UI    - Integer / UInteger
+    //   L / UL    - Long / ULong
+    //   F         - Single (float)
+    //   R         - Double
+    //   D         - Decimal
+    //   ! # % @   - legacy type-char suffixes (Single, Double, Integer,
+    //               Decimal)
+    // Case-insensitive on both the base prefix (`&H` / `&h`) and the
+    // suffix so hand-written literals stay fully coloured.
     private val NUMBER_RE = Regex(
-        """(?<![\w.])(?:&H[0-9A-Fa-f]+|&O[0-7]+|&B[01]+|\d+(?:\.\d+)?(?:[EeDd][+-]?\d+)?)[LlDdFfRr!#%@]?(?![\w.])"""
+        """(?<![\w.])(?:&[Hh][0-9A-Fa-f]+|&[Oo][0-7]+|&[Bb][01]+|\d+(?:\.\d+)?(?:[EeDd][+-]?\d+)?)(?:[Uu][SsIiLl]|[SsIiLlRrFfDd!#%@])?(?![\w.])"""
     )
     private val WORD_RE = Regex("""[A-Za-z_][\w]*""")
 
