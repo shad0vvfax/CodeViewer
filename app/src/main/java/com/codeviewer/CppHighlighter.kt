@@ -29,6 +29,20 @@ object CppHighlighter : Highlighter {
         // C-only / common stdlib
         "_Alignas","_Alignof","_Atomic","_Bool","_Complex","_Generic","_Imaginary","_Noreturn",
         "_Static_assert","_Thread_local","NULL","nullptr_t",
+        // MSVC extensions (double-underscore keywords and attribute
+        // annotations). VS paints these blue like any other keyword.
+        "__declspec","__cdecl","__stdcall","__fastcall","__thiscall","__vectorcall","__clrcall",
+        "__forceinline","__inline","__ptr32","__ptr64","__restrict","__sptr","__uptr","__unaligned",
+        "__w64","__based","__event","__except","__finally","__hook","__identifier","__if_exists",
+        "__if_not_exists","__interface","__leave","__multiple_inheritance","__single_inheritance",
+        "__virtual_inheritance","__raise","__super","__try","__try_cast","__unhook","__uuidof",
+        "__pragma","__asm","__alignof","__nullable","__nonnull","__null_unspecified",
+        // Win32 / COM calling-convention annotation macros. Not strictly
+        // keywords but VS paints them the same so the eye reads `WINAPI
+        // Foo(...)` the same as `__stdcall Foo(...)`.
+        "WINAPI","APIENTRY","CALLBACK","WINAPIV","STDMETHODCALLTYPE","STDAPICALLTYPE","STDAPIVCALLTYPE",
+        "STDMETHODIMP","NTAPI","NTSYSAPI","NTSYSCALLAPI","WINBASEAPI","WINUSERAPI","WINGDIAPI",
+        "WINADVAPI","WINOLEAPI","WINOLECTLAPI","WINSHELLAPI","OLEAUTAPI","PASCAL","FAR","NEAR",
     )
 
     // Language primitives. VS paints these blue, same as a keyword.
@@ -217,7 +231,16 @@ object CppHighlighter : Highlighter {
                 }
                 c == '#' && isDirectiveStart(src, i) -> {
                     val end = findDirectiveEnd(src, i)
-                    paint(out, i, end, palette.preproc)
+                    // A trailing `// ...` on the same line is still a
+                    // comment, not part of the directive; paint them
+                    // separately so the comment keeps its green.
+                    val commentStart = findLineCommentIn(src, i, end)
+                    if (commentStart >= 0) {
+                        paint(out, i, commentStart, palette.preproc)
+                        paint(out, commentStart, end, palette.comment)
+                    } else {
+                        paint(out, i, end, palette.preproc)
+                    }
                     i = end
                 }
                 else -> i++
@@ -387,6 +410,44 @@ object CppHighlighter : Highlighter {
             return nl
         }
         return n
+    }
+
+    /**
+     * Returns the index of the first `//` (or `/*`) inside the
+     * directive range `[from, end)` that isn't inside a string or
+     * char literal - or -1 if the directive carries no inline
+     * comment. Lets the preprocessor pass paint the `#define ...`
+     * part grey and the trailing `// comment` green separately.
+     */
+    private fun findLineCommentIn(src: String, from: Int, end: Int): Int {
+        var k = from
+        while (k < end - 1) {
+            when (src[k]) {
+                '"' -> {
+                    k++
+                    while (k < end && src[k] != '"') {
+                        if (src[k] == '\\' && k + 1 < end) k++
+                        k++
+                    }
+                    if (k < end) k++
+                }
+                '\'' -> {
+                    k++
+                    while (k < end && src[k] != '\'') {
+                        if (src[k] == '\\' && k + 1 < end) k++
+                        k++
+                    }
+                    if (k < end) k++
+                }
+                '/' -> {
+                    val next = src[k + 1]
+                    if (next == '/' || next == '*') return k
+                    k++
+                }
+                else -> k++
+            }
+        }
+        return -1
     }
 
     private fun isDirectiveStart(src: String, i: Int): Boolean {
