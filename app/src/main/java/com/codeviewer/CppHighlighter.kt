@@ -413,11 +413,12 @@ object CppHighlighter : Highlighter {
     }
 
     /**
-     * Returns the index of the first `//` (or `/*`) inside the
-     * directive range `[from, end)` that isn't inside a string or
-     * char literal - or -1 if the directive carries no inline
-     * comment. Lets the preprocessor pass paint the `#define ...`
-     * part grey and the trailing `// comment` green separately.
+     * Returns the index of the first slash-slash or slash-star
+     * comment-opener inside the directive range `[from, end)` that
+     * isn't inside a string or char literal - or -1 if the directive
+     * carries no inline comment. Lets the preprocessor pass paint
+     * the `#define ...` part grey and the trailing `// comment`
+     * green separately.
      */
     private fun findLineCommentIn(src: String, from: Int, end: Int): Int {
         var k = from
