@@ -333,7 +333,8 @@ object CppHighlighter : Highlighter {
         !isInSpan(out, at, palette.comment) &&
         !isInSpan(out, at, palette.preproc) &&
         !isInSpan(out, at, palette.keyword) &&
-        !isInSpan(out, at, palette.type)
+        !isInSpan(out, at, palette.type) &&
+        !isInSpan(out, at, palette.number)
 
     private data class RawStart(val isRaw: Boolean, val prefixLen: Int, val delimiter: String)
 

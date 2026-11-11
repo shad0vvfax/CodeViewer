@@ -213,7 +213,8 @@ object CsharpHighlighter : Highlighter {
         !isInSpan(out, at, palette.comment) &&
         !isInSpan(out, at, palette.preproc) &&
         !isInSpan(out, at, palette.keyword) &&
-        !isInSpan(out, at, palette.type)
+        !isInSpan(out, at, palette.type) &&
+        !isInSpan(out, at, palette.number)
 
     private fun isDirectiveStart(src: String, i: Int): Boolean {
         var k = i - 1

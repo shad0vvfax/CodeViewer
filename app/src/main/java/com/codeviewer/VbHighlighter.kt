@@ -205,7 +205,8 @@ object VbHighlighter : Highlighter {
         !isInSpan(out, at, palette.comment) &&
         !isInSpan(out, at, palette.preproc) &&
         !isInSpan(out, at, palette.keyword) &&
-        !isInSpan(out, at, palette.type)
+        !isInSpan(out, at, palette.type) &&
+        !isInSpan(out, at, palette.number)
 
     // Walks backward from `at` over whitespace, then reads one word,
     // and returns true when that word is a VB declaration introducer
