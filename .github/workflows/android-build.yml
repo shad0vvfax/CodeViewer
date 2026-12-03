@@ -1,0 +1,82 @@
+name: Build APK
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build debug + release (unsigned) APK
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 25 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: latest
+          packages: 'platform-tools build-tools;36.0.0'
+
+      # Android 17 publishes its platform as minor-versioned packages
+      # (platforms;android-37.0 / 37.1 / 37.2), and GitHub's runner already
+      # ships them pre-installed. AGP's `compileSdk = 37` still looks for a
+      # platform directory named plain "android-37", so alias the newest
+      # 37.x into place rather than downloading anything.
+      - name: Alias platforms/android-37 to the newest installed android-37.x
+        shell: bash
+        run: |
+          set -euo pipefail
+          platforms_dir="$ANDROID_HOME/platforms"
+          target="$(ls -1 "$platforms_dir" \
+            | grep -E '^android-37(\.[0-9]+)?$' \
+            | sort -V | tail -1 || true)"
+          if [[ -z "$target" ]]; then
+            echo "No android-37.x platform is available on this runner" >&2
+            ls -1 "$platforms_dir" >&2
+            exit 1
+          fi
+          if [[ "$target" != "android-37" ]]; then
+            echo "Aliasing $target -> android-37"
+            ln -sfn "$target" "$platforms_dir/android-37"
+          fi
+          ls -ld "$platforms_dir/android-37" "$platforms_dir/$target"
+
+      - name: Set up Gradle 9.7.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.7.1'
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+
+      - name: Build debug APK
+        run: gradle :app:assembleDebug --stacktrace
+
+      - name: Build release (unsigned) APK
+        run: gradle :app:assembleRelease --stacktrace
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      - name: Upload release (unsigned) APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release-unsigned-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
