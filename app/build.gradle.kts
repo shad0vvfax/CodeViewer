@@ -10,14 +10,21 @@ kotlin {
     }
 }
 
+// compileSdk pinned to 37; CI can override when an SDK platform isn't yet
+// available from Google's public sdkmanager repository.
+val compileSdkLevel: Int =
+    (project.findProperty("compileSdkOverride") as String?)?.toIntOrNull() ?: 37
+val targetSdkLevel: Int =
+    (project.findProperty("targetSdkOverride") as String?)?.toIntOrNull() ?: 35
+
 android {
     namespace = "com.codeviewer"
-    compileSdk = 37
+    compileSdk = compileSdkLevel
 
     defaultConfig {
         applicationId = "com.codeviewer"
         minSdk = 24
-        targetSdk = 35
+        targetSdk = targetSdkLevel
         versionCode = 1
         versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
