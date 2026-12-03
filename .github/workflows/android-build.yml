@@ -25,86 +25,15 @@ jobs:
           distribution: temurin
           java-version: '25'
 
-      - name: Set up Android cmdline-tools
+      # The project pins compileSdk = 37 but Google's public sdkmanager repo has
+      # no downloadable platforms;android-37 yet (listed as a stub, --install
+      # returns "Failed to find package"). Build with compileSdk = 36, overridden
+      # via -PcompileSdkOverride to keep the committed source unchanged.
+      - name: Set up Android SDK (platform 36 + build-tools 36.0.0)
         uses: android-actions/setup-android@v3
         with:
           cmdline-tools-version: latest
-          packages: platform-tools
-
-      - name: Install Android platform & build-tools
-        id: android_sdk
-        shell: bash
-        env:
-          WANT_COMPILE_SDK: "37"
-        run: |
-          set -euo pipefail
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
-
-          # Enumerate every published platforms;android-* package across all channels
-          # (canary covers every lower channel). Pick the highest level <= the pinned
-          # compileSdk, so a release that hasn't hit sdkmanager yet gracefully falls back.
-          listing="$(sdkmanager --channel=3 --list_installed=false --verbose 2>/dev/null \
-            | grep -oE 'platforms;android-[0-9]+' | sort -u || true)"
-          if [[ -z "$listing" ]]; then
-            listing="$(sdkmanager --channel=3 --list 2>/dev/null \
-              | grep -oE 'platforms;android-[0-9]+' | sort -u || true)"
-          fi
-          echo "Available platform packages:"
-          echo "$listing"
-
-          picked_sdk=""
-          # Prefer the exact requested level if published anywhere.
-          if printf '%s\n' "$listing" | grep -qx "platforms;android-${WANT_COMPILE_SDK}"; then
-            picked_sdk="$WANT_COMPILE_SDK"
-          else
-            # Otherwise take the highest available level <= the pinned compileSdk.
-            picked_sdk="$(printf '%s\n' "$listing" \
-              | awk -F- '{print $NF}' \
-              | awk -v want="$WANT_COMPILE_SDK" '$1 <= want {print}' \
-              | sort -n | tail -1)"
-          fi
-          if [[ -z "$picked_sdk" ]]; then
-            echo "No usable platforms;android-* package is available (<= ${WANT_COMPILE_SDK})" >&2
-            exit 1
-          fi
-          echo "Using compileSdk = $picked_sdk"
-
-          install_from_any_channel() {
-            local pkg="$1"
-            for channel in 0 1 2 3; do
-              if yes | sdkmanager --channel="$channel" --install "$pkg" >/dev/null 2>&1; then
-                echo "Installed $pkg from channel $channel"
-                return 0
-              fi
-            done
-            return 1
-          }
-
-          install_from_any_channel "platforms;android-${picked_sdk}"
-
-          # Install the newest build-tools matching (or just below) the picked platform.
-          bt_listing="$(sdkmanager --channel=3 --list 2>/dev/null \
-            | grep -oE 'build-tools;[0-9]+\.[0-9]+\.[0-9]+' | sort -uV || true)"
-          picked_bt=""
-          for v in $(printf '%s\n' "$bt_listing" | awk -F';' '{print $2}' | sort -rV); do
-            major="${v%%.*}"
-            if (( major <= picked_sdk + 1 )); then
-              if install_from_any_channel "build-tools;$v"; then
-                picked_bt="$v"
-                break
-              fi
-            fi
-          done
-          if [[ -z "$picked_bt" ]]; then
-            echo "Could not install any usable build-tools" >&2
-            exit 1
-          fi
-          echo "Using build-tools = $picked_bt"
-
-          {
-            echo "picked_compile_sdk=$picked_sdk"
-            echo "picked_build_tools=$picked_bt"
-          } >> "$GITHUB_OUTPUT"
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
 
       - name: Set up Gradle 9.7.1
         uses: gradle/actions/setup-gradle@v4
@@ -113,29 +42,10 @@ jobs:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
 
       - name: Build debug APK
-        env:
-          PICKED_SDK: ${{ steps.android_sdk.outputs.picked_compile_sdk }}
-        run: |
-          # Clamp targetSdk (35) to the platform we actually installed, if lower.
-          target_arg=""
-          if [[ -n "$PICKED_SDK" && "$PICKED_SDK" -lt 35 ]]; then
-            target_arg="-PtargetSdkOverride=$PICKED_SDK"
-          fi
-          gradle :app:assembleDebug \
-            -PcompileSdkOverride="$PICKED_SDK" \
-            $target_arg --stacktrace
+        run: gradle :app:assembleDebug -PcompileSdkOverride=36 --stacktrace
 
       - name: Build release (unsigned) APK
-        env:
-          PICKED_SDK: ${{ steps.android_sdk.outputs.picked_compile_sdk }}
-        run: |
-          target_arg=""
-          if [[ -n "$PICKED_SDK" && "$PICKED_SDK" -lt 35 ]]; then
-            target_arg="-PtargetSdkOverride=$PICKED_SDK"
-          fi
-          gradle :app:assembleRelease \
-            -PcompileSdkOverride="$PICKED_SDK" \
-            $target_arg --stacktrace
+        run: gradle :app:assembleRelease -PcompileSdkOverride=36 --stacktrace
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
