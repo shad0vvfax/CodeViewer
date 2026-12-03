@@ -25,11 +25,47 @@ jobs:
           distribution: temurin
           java-version: '25'
 
-      - name: Set up Android SDK
+      - name: Set up Android cmdline-tools
         uses: android-actions/setup-android@v3
         with:
           cmdline-tools-version: latest
-          packages: 'platform-tools platforms;android-37 build-tools;36.0.0'
+          packages: platform-tools
+
+      - name: Install Android platform & build-tools
+        shell: bash
+        env:
+          COMPILE_SDK: "37"
+        run: |
+          set -euo pipefail
+          # Preview SDKs ship on channels 1-3 (beta/dev/canary). Try each in turn
+          # so the build still works when android-${COMPILE_SDK} is not yet on stable.
+          install_from_any_channel() {
+            local pkg="$1"
+            for channel in 0 1 2 3; do
+              echo "::group::sdkmanager --channel=$channel --install $pkg"
+              if yes | sdkmanager --channel="$channel" --install "$pkg"; then
+                echo "::endgroup::"
+                return 0
+              fi
+              echo "::endgroup::"
+            done
+            echo "Failed to install $pkg from any channel" >&2
+            return 1
+          }
+          install_from_any_channel "platforms;android-${COMPILE_SDK}"
+          # Pick the newest available build-tools in the 36.x / 37.x range (preview channels included).
+          picked_build_tools=""
+          for v in "37.0.0" "36.1.0" "36.0.0" "35.0.1" "35.0.0"; do
+            if install_from_any_channel "build-tools;$v"; then
+              picked_build_tools="$v"
+              break
+            fi
+          done
+          if [[ -z "$picked_build_tools" ]]; then
+            echo "Could not install any usable build-tools" >&2
+            exit 1
+          fi
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
 
       - name: Set up Gradle 9.7.1
         uses: gradle/actions/setup-gradle@v4
