@@ -31,60 +31,29 @@ jobs:
           cmdline-tools-version: latest
           packages: 'platform-tools build-tools;36.0.0'
 
-      - name: Install platforms;android-37 (with fallback to direct zip)
+      # Android 17 publishes its platform as minor-versioned packages
+      # (platforms;android-37.0 / 37.1 / 37.2), and GitHub's runner already
+      # ships them pre-installed. AGP's `compileSdk = 37` still looks for a
+      # platform directory named plain "android-37", so alias the newest
+      # 37.x into place rather than downloading anything.
+      - name: Alias platforms/android-37 to the newest installed android-37.x
         shell: bash
         run: |
           set -euo pipefail
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
-
-          # 1) Try sdkmanager across every channel, surfacing the real failure.
-          installed=false
-          for channel in 0 1 2 3; do
-            echo "::group::sdkmanager --channel=$channel --install platforms;android-37 --verbose"
-            if yes | sdkmanager --channel="$channel" --install "platforms;android-37" --verbose; then
-              echo "::endgroup::"
-              installed=true
-              break
-            fi
-            echo "::endgroup::"
-          done
-
-          # 2) If sdkmanager refuses, look the zip up in the repository manifest
-          # and extract it by hand. api 37 is published but may not be surfaced
-          # for install via sdkmanager yet.
-          if ! $installed; then
-            echo "Falling back to manifest-driven direct download"
-            manifest="$(mktemp)"
-            curl -fsSL -o "$manifest" https://dl.google.com/android/repository/repository2-3.xml
-            # The manifest block for api 37 looks like:
-            #   <remotePackage path="platforms;android-37"> ...
-            #     <archives><archive>
-            #       <complete><size>...</size><checksum>...</checksum>
-            #         <url>platform-37_r01.zip</url>
-            #       </complete>
-            #     </archive></archives>
-            # Grab the first <url> under the android-37 block.
-            zip_name="$(awk '
-              /<remotePackage path="platforms;android-37">/{found=1}
-              found && match($0, /<url>([^<]+)<\/url>/, m){print m[1]; exit}
-            ' "$manifest")"
-            if [[ -z "$zip_name" ]]; then
-              echo "platforms;android-37 is not listed in the repository manifest" >&2
-              exit 1
-            fi
-            echo "Manifest zip: $zip_name"
-            tmpdir="$(mktemp -d)"
-            curl -fsSL -o "$tmpdir/android-37.zip" "https://dl.google.com/android/repository/$zip_name"
-            unzip -q "$tmpdir/android-37.zip" -d "$tmpdir"
-            # The zip extracts into a directory named like "android-15" / "android-Baklava";
-            # move whatever is there under $ANDROID_HOME/platforms/android-37.
-            extracted="$(find "$tmpdir" -maxdepth 1 -mindepth 1 -type d ! -name 'android-37.zip*' | head -1)"
-            mkdir -p "$ANDROID_HOME/platforms"
-            rm -rf "$ANDROID_HOME/platforms/android-37"
-            mv "$extracted" "$ANDROID_HOME/platforms/android-37"
-            echo "Installed platforms;android-37 at $ANDROID_HOME/platforms/android-37"
-            ls -l "$ANDROID_HOME/platforms/android-37" | head -20
+          platforms_dir="$ANDROID_HOME/platforms"
+          target="$(ls -1 "$platforms_dir" \
+            | grep -E '^android-37(\.[0-9]+)?$' \
+            | sort -V | tail -1 || true)"
+          if [[ -z "$target" ]]; then
+            echo "No android-37.x platform is available on this runner" >&2
+            ls -1 "$platforms_dir" >&2
+            exit 1
           fi
+          if [[ "$target" != "android-37" ]]; then
+            echo "Aliasing $target -> android-37"
+            ln -sfn "$target" "$platforms_dir/android-37"
+          fi
+          ls -ld "$platforms_dir/android-37" "$platforms_dir/$target"
 
       - name: Set up Gradle 9.7.1
         uses: gradle/actions/setup-gradle@v4

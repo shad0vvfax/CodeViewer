@@ -61,17 +61,3 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
 }
-
-// When CI forces compileSdk below 37, pin androidx.core to the last 1.17.x
-// release (its AAR metadata permits compileSdk 36).
-if (compileSdkLevel < 37) {
-    configurations.all {
-        resolutionStrategy.eachDependency {
-            if (requested.group == "androidx.core" &&
-                (requested.name == "core" || requested.name == "core-ktx")) {
-                useVersion("1.17.0")
-                because("androidx.core 1.19.0 requires compileSdk 37, not yet in sdkmanager")
-            }
-        }
-    }
-}
