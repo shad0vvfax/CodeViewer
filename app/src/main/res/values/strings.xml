@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Code Viewer</string>
-    <string name="main_subtitle">Open a Visual Basic .NET (.vb), C# (.cs), C / C++ (.c / .cpp / .h / .hpp), Java (.java), Kotlin (.kt / .kts), or x86/x64 assembly (.asm / .s / .inc) source file to browse it with Visual Studio‑style class and member dropdowns.</string>
+    <string name="main_subtitle">Open a Visual Basic .NET (.vb), C# (.cs), C / C++ (.c / .cpp / .h / .hpp), Java (.java), Kotlin (.kt / .kts), Python (.py), Go (.go), Rust (.rs), or x86/x64 assembly (.asm / .s / .inc) source file to browse it with Visual Studio‑style class and member dropdowns.</string>
     <string name="main_pick_file">Open source file…</string>
     <string name="main_paste">Paste code instead</string>
     <string name="main_paste_hint">Paste source code here</string>
@@ -16,6 +16,9 @@
     <string name="main_paste_lang_cpp">C/C++</string>
     <string name="main_paste_lang_java">Java</string>
     <string name="main_paste_lang_kt">Kotlin</string>
+    <string name="main_paste_lang_py">Python</string>
+    <string name="main_paste_lang_go">Go</string>
+    <string name="main_paste_lang_rs">Rust</string>
     <string name="main_paste_lang_asm">Asm</string>
     <string name="action_search">Search</string>
     <string name="action_line_numbers">Line numbers</string>

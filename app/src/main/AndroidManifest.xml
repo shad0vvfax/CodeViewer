@@ -76,6 +76,21 @@
                 <data android:pathPattern=".*\\.kts" />
                 <data android:pathPattern=".*\\..*\\.kts" />
                 <data android:pathPattern=".*\\..*\\..*\\.kts" />
+                <data android:pathPattern=".*\\.py" />
+                <data android:pathPattern=".*\\..*\\.py" />
+                <data android:pathPattern=".*\\..*\\..*\\.py" />
+                <data android:pathPattern=".*\\.pyw" />
+                <data android:pathPattern=".*\\..*\\.pyw" />
+                <data android:pathPattern=".*\\..*\\..*\\.pyw" />
+                <data android:pathPattern=".*\\.pyi" />
+                <data android:pathPattern=".*\\..*\\.pyi" />
+                <data android:pathPattern=".*\\..*\\..*\\.pyi" />
+                <data android:pathPattern=".*\\.go" />
+                <data android:pathPattern=".*\\..*\\.go" />
+                <data android:pathPattern=".*\\..*\\..*\\.go" />
+                <data android:pathPattern=".*\\.rs" />
+                <data android:pathPattern=".*\\..*\\.rs" />
+                <data android:pathPattern=".*\\..*\\..*\\.rs" />
                 <data android:host="*" />
             </intent-filter>
         </activity>

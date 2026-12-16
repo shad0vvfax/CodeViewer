@@ -58,6 +58,9 @@ class MainActivity : AppCompatActivity() {
                     binding.langCpp.isChecked -> "Pasted.cpp"
                     binding.langJava.isChecked -> "Pasted.java"
                     binding.langKt.isChecked -> "Pasted.kt"
+                    binding.langPy.isChecked -> "Pasted.py"
+                    binding.langGo.isChecked -> "Pasted.go"
+                    binding.langRs.isChecked -> "Pasted.rs"
                     binding.langAsm.isChecked -> "Pasted.asm"
                     else -> "Pasted.vb"
                 }

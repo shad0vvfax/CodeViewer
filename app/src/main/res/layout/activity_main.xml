@@ -110,6 +110,27 @@
                 android:text="@string/main_paste_lang_kt" />
 
             <RadioButton
+                android:id="@+id/langPy"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:text="@string/main_paste_lang_py" />
+
+            <RadioButton
+                android:id="@+id/langGo"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:text="@string/main_paste_lang_go" />
+
+            <RadioButton
+                android:id="@+id/langRs"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:text="@string/main_paste_lang_rs" />
+
+            <RadioButton
                 android:id="@+id/langAsm"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

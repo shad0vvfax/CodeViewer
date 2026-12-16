@@ -84,6 +84,9 @@ enum class Language(val displayName: String, val extensions: Set<String>) {
     CPP("C / C++", setOf("c", "cc", "cpp", "cxx", "c++", "h", "hh", "hpp", "hxx", "h++", "ipp", "tpp", "inl")),
     JAVA("Java", setOf("java")),
     KOTLIN("Kotlin", setOf("kt", "kts")),
+    PYTHON("Python", setOf("py", "pyw", "pyi")),
+    GO("Go", setOf("go")),
+    RUST("Rust", setOf("rs")),
     ASM("x86 / x64 Assembly", setOf("asm", "s", "inc", "nasm", "masm")),
     ;
 
@@ -102,6 +105,9 @@ object LanguageSupport {
         Language.CPP -> CppParser
         Language.JAVA -> JavaParser
         Language.KOTLIN -> KotlinParser
+        Language.PYTHON -> PythonParser
+        Language.GO -> GoParser
+        Language.RUST -> RustParser
         Language.ASM -> AsmParser
     }
 
@@ -111,6 +117,9 @@ object LanguageSupport {
         Language.CPP -> CppHighlighter
         Language.JAVA -> JavaHighlighter
         Language.KOTLIN -> KotlinHighlighter
+        Language.PYTHON -> PythonHighlighter
+        Language.GO -> GoHighlighter
+        Language.RUST -> RustHighlighter
         Language.ASM -> AsmHighlighter
     }
 }

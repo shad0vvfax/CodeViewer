@@ -17,6 +17,9 @@ Supported languages so far:
   `.hxx`, `.h++`, `.ipp`, `.tpp`, `.inl`)
 - Java (`.java`)
 - Kotlin (`.kt`, `.kts`)
+- Python (`.py`, `.pyw`, `.pyi`)
+- Go (`.go`)
+- Rust (`.rs`)
 - x86 / x86‑64 assembly, MASM and NASM dialects (`.asm`, `.s`,
   `.inc`, `.nasm`, `.masm`)
 
@@ -26,7 +29,7 @@ Supported languages so far:
   from a file manager (the manifest registers every extension above).
 - Paste code directly if you don't want to save a file first; a radio
   picker on the paste dialog lets you choose VB.NET / C# / C/C++ /
-  Java / Kotlin / Asm.
+  Java / Kotlin / Python / Go / Rust / Asm.
 - Visual Studio–style syntax colouring with an automatic light / dark
   palette from the system theme:
   - Blue keywords and language primitives.
@@ -85,6 +88,12 @@ Supported languages so far:
 | `app/src/main/java/com/codeviewer/JavaHighlighter.kt` | Java syntax colouriser. |
 | `app/src/main/java/com/codeviewer/KotlinParser.kt` | Brace‑depth structural parser for Kotlin, including top‑level declarations and primary‑constructor properties. |
 | `app/src/main/java/com/codeviewer/KotlinHighlighter.kt` | Kotlin syntax colouriser. |
+| `app/src/main/java/com/codeviewer/PythonParser.kt` | Indentation‑based structural parser for Python (classes, async / sync functions, decorator‑annotated members). |
+| `app/src/main/java/com/codeviewer/PythonHighlighter.kt` | Python syntax colouriser. |
+| `app/src/main/java/com/codeviewer/GoParser.kt` | Brace‑depth structural parser for Go, with receiver methods routed to their declaring type. |
+| `app/src/main/java/com/codeviewer/GoHighlighter.kt` | Go syntax colouriser. |
+| `app/src/main/java/com/codeviewer/RustParser.kt` | Brace‑depth structural parser for Rust (structs / enums / traits / `impl` blocks / modules / aliases). |
+| `app/src/main/java/com/codeviewer/RustHighlighter.kt` | Rust syntax colouriser. |
 | `app/src/main/java/com/codeviewer/AsmParser.kt` | Line‑based parser for MASM / NASM assembly. |
 | `app/src/main/java/com/codeviewer/AsmHighlighter.kt` | Assembly syntax colouriser. |
 | `app/src/test/java/com/codeviewer/VbParserTest.kt` | JUnit tests for the VB parser. |
@@ -92,11 +101,17 @@ Supported languages so far:
 | `app/src/test/java/com/codeviewer/CppParserTest.kt` | JUnit tests for the C / C++ parser. |
 | `app/src/test/java/com/codeviewer/JavaParserTest.kt` | JUnit tests for the Java parser. |
 | `app/src/test/java/com/codeviewer/KotlinParserTest.kt` | JUnit tests for the Kotlin parser. |
+| `app/src/test/java/com/codeviewer/PythonParserTest.kt` | JUnit tests for the Python parser. |
+| `app/src/test/java/com/codeviewer/GoParserTest.kt` | JUnit tests for the Go parser. |
+| `app/src/test/java/com/codeviewer/RustParserTest.kt` | JUnit tests for the Rust parser. |
 | `app/src/test/java/com/codeviewer/AsmParserTest.kt` | JUnit tests for the assembly parser. |
 | `samples/Sample.vb` | A tiny VB.NET file to try it out. |
 | `samples/Sample.cs` | A tiny C# file to try it out. |
 | `samples/Sample.java` | A tiny Java file to try it out. |
 | `samples/Sample.kt` | A tiny Kotlin file to try it out. |
+| `samples/Sample.py` | A tiny Python file to try it out. |
+| `samples/sample.go` | A tiny Go file to try it out. |
+| `samples/sample.rs` | A tiny Rust file to try it out. |
 | `samples/Sample.asm` | A tiny NASM x86‑64 file to try it out. |
 | `samples/Sample-masm.asm` | A tiny MASM 32‑bit file to try it out. |
 
@@ -149,8 +164,8 @@ any Android tooling:
 ./gradlew :app:testDebugUnitTest
 ```
 
-Runs the VB, C#, C / C++, Java, Kotlin and assembly parser suites and
-finishes in seconds.
+Runs the VB, C#, C / C++, Java, Kotlin, Python, Go, Rust and assembly
+parser suites and finishes in seconds.
 
 ## How the navigation works
 
