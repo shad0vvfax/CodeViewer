@@ -61,6 +61,19 @@ jobs:
           gradle-version: '9.7.1'
           cache-read-only: ${{ github.event_name == 'pull_request' }}
 
+      - name: Run unit tests
+        run: gradle :app:testDebugUnitTest --stacktrace
+
+      - name: Upload test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: |
+            app/build/reports/tests/
+            app/build/test-results/
+          if-no-files-found: ignore
+
       - name: Build debug APK
         run: gradle :app:assembleDebug --stacktrace
 
