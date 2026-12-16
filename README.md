@@ -15,6 +15,8 @@ Supported languages so far:
 - C# (`.cs`)
 - C / C++ (`.c`, `.cc`, `.cpp`, `.cxx`, `.c++`, `.h`, `.hh`, `.hpp`,
   `.hxx`, `.h++`, `.ipp`, `.tpp`, `.inl`)
+- Java (`.java`)
+- Kotlin (`.kt`, `.kts`)
 - x86 / x86‑64 assembly, MASM and NASM dialects (`.asm`, `.s`,
   `.inc`, `.nasm`, `.masm`)
 
@@ -23,7 +25,8 @@ Supported languages so far:
 - Open any supported file via the system file picker, or "Open with…"
   from a file manager (the manifest registers every extension above).
 - Paste code directly if you don't want to save a file first; a radio
-  picker on the paste dialog lets you choose VB.NET / C# / C/C++ / Asm.
+  picker on the paste dialog lets you choose VB.NET / C# / C/C++ /
+  Java / Kotlin / Asm.
 - Visual Studio–style syntax colouring with an automatic light / dark
   palette from the system theme:
   - Blue keywords and language primitives.
@@ -78,14 +81,22 @@ Supported languages so far:
 | `app/src/main/java/com/codeviewer/CsharpHighlighter.kt` | C# syntax colouriser. |
 | `app/src/main/java/com/codeviewer/CppParser.kt` | Brace‑depth structural parser for C / C++, with out‑of‑class definition routing. |
 | `app/src/main/java/com/codeviewer/CppHighlighter.kt` | C / C++ syntax colouriser. |
+| `app/src/main/java/com/codeviewer/JavaParser.kt` | Brace‑depth structural parser for Java. |
+| `app/src/main/java/com/codeviewer/JavaHighlighter.kt` | Java syntax colouriser. |
+| `app/src/main/java/com/codeviewer/KotlinParser.kt` | Brace‑depth structural parser for Kotlin, including top‑level declarations and primary‑constructor properties. |
+| `app/src/main/java/com/codeviewer/KotlinHighlighter.kt` | Kotlin syntax colouriser. |
 | `app/src/main/java/com/codeviewer/AsmParser.kt` | Line‑based parser for MASM / NASM assembly. |
 | `app/src/main/java/com/codeviewer/AsmHighlighter.kt` | Assembly syntax colouriser. |
-| `app/src/test/java/com/codeviewer/VbParserTest.kt` | JUnit tests for the VB parser (18 cases). |
-| `app/src/test/java/com/codeviewer/CsharpParserTest.kt` | JUnit tests for the C# parser (8 cases). |
-| `app/src/test/java/com/codeviewer/CppParserTest.kt` | JUnit tests for the C / C++ parser (7 cases). |
-| `app/src/test/java/com/codeviewer/AsmParserTest.kt` | JUnit tests for the assembly parser (6 cases). |
+| `app/src/test/java/com/codeviewer/VbParserTest.kt` | JUnit tests for the VB parser. |
+| `app/src/test/java/com/codeviewer/CsharpParserTest.kt` | JUnit tests for the C# parser. |
+| `app/src/test/java/com/codeviewer/CppParserTest.kt` | JUnit tests for the C / C++ parser. |
+| `app/src/test/java/com/codeviewer/JavaParserTest.kt` | JUnit tests for the Java parser. |
+| `app/src/test/java/com/codeviewer/KotlinParserTest.kt` | JUnit tests for the Kotlin parser. |
+| `app/src/test/java/com/codeviewer/AsmParserTest.kt` | JUnit tests for the assembly parser. |
 | `samples/Sample.vb` | A tiny VB.NET file to try it out. |
 | `samples/Sample.cs` | A tiny C# file to try it out. |
+| `samples/Sample.java` | A tiny Java file to try it out. |
+| `samples/Sample.kt` | A tiny Kotlin file to try it out. |
 | `samples/Sample.asm` | A tiny NASM x86‑64 file to try it out. |
 | `samples/Sample-masm.asm` | A tiny MASM 32‑bit file to try it out. |
 
@@ -138,8 +149,8 @@ any Android tooling:
 ./gradlew :app:testDebugUnitTest
 ```
 
-Runs the VB, C#, C / C++ and assembly parser suites (39 cases total)
-and finishes in seconds.
+Runs the VB, C#, C / C++, Java, Kotlin and assembly parser suites and
+finishes in seconds.
 
 ## How the navigation works
 

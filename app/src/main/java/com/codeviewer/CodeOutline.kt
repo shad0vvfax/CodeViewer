@@ -82,6 +82,8 @@ enum class Language(val displayName: String, val extensions: Set<String>) {
     VB("Visual Basic .NET", setOf("vb")),
     CSHARP("C#", setOf("cs")),
     CPP("C / C++", setOf("c", "cc", "cpp", "cxx", "c++", "h", "hh", "hpp", "hxx", "h++", "ipp", "tpp", "inl")),
+    JAVA("Java", setOf("java")),
+    KOTLIN("Kotlin", setOf("kt", "kts")),
     ASM("x86 / x64 Assembly", setOf("asm", "s", "inc", "nasm", "masm")),
     ;
 
@@ -98,6 +100,8 @@ object LanguageSupport {
         Language.VB -> VbParser
         Language.CSHARP -> CsharpParser
         Language.CPP -> CppParser
+        Language.JAVA -> JavaParser
+        Language.KOTLIN -> KotlinParser
         Language.ASM -> AsmParser
     }
 
@@ -105,6 +109,8 @@ object LanguageSupport {
         Language.VB -> VbHighlighter
         Language.CSHARP -> CsharpHighlighter
         Language.CPP -> CppHighlighter
+        Language.JAVA -> JavaHighlighter
+        Language.KOTLIN -> KotlinHighlighter
         Language.ASM -> AsmHighlighter
     }
 }

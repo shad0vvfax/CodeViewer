@@ -61,13 +61,18 @@
                 android:fontFamily="monospace" />
         </com.google.android.material.textfield.TextInputLayout>
 
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:scrollbars="none">
+
         <RadioGroup
             android:id="@+id/pasteLanguage"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center_horizontal"
-            android:orientation="horizontal"
-            android:layout_marginTop="8dp">
+            android:orientation="horizontal">
 
             <RadioButton
                 android:id="@+id/langVb"
@@ -91,12 +96,27 @@
                 android:text="@string/main_paste_lang_cpp" />
 
             <RadioButton
+                android:id="@+id/langJava"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:text="@string/main_paste_lang_java" />
+
+            <RadioButton
+                android:id="@+id/langKt"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:text="@string/main_paste_lang_kt" />
+
+            <RadioButton
                 android:id="@+id/langAsm"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="16dp"
                 android:text="@string/main_paste_lang_asm" />
         </RadioGroup>
+        </HorizontalScrollView>
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/pasteOpen"
