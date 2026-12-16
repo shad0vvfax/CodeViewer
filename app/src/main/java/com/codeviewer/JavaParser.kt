@@ -100,14 +100,21 @@ object JavaParser : CodeParser {
         // enum constants. Stop as soon as we see a `;` (which switches
         // enum bodies into "regular member" mode in Java).
         if (currentType.kind == "Enum" && !currentType.enumBodyDone) {
-            val head = trimmed.substringBefore('(').substringBefore('=').substringBefore(',').trim()
+            // Strip everything that can trail an enum constant on the
+            // same line: ctor args `(...)`, an `= expr` initialiser (not
+            // valid Java but matched by other parsers), a comma to the
+            // next constant, and the terminating `;` that switches the
+            // enum body into "regular members" mode.
+            val head = trimmed.substringBefore('(').substringBefore('=').substringBefore(',')
+                .substringBefore(';').trim()
             if (head.isNotEmpty() && head.matches(Regex("\\w+")) &&
                 head !in setOf("public","private","protected","static","final","abstract")) {
                 currentType.members += MemberNode("EnumValue", head, head, lineNo)
                 // A line can list several enum values separated by commas.
                 val rest = trimmed.substringAfter(',', "")
                 for (extra in rest.split(',')) {
-                    val name = extra.substringBefore('(').substringBefore('=').trim()
+                    val name = extra.substringBefore('(').substringBefore('=')
+                        .substringBefore(';').trim()
                     if (name.isNotEmpty() && name.matches(Regex("\\w+"))) {
                         currentType.members += MemberNode("EnumValue", name, name, lineNo)
                     }

@@ -107,15 +107,23 @@ object KotlinParser : CodeParser {
                 val kind = classifyKind(kw, trimmed, funInterface)
                 val qname = buildQualifiedName(state.packageName, state.typeStack, name)
                 state.typeStack.addLast(TypeBuilder(kind, name, qname, lineNo))
-                // A `class Foo(val x: Int)` or `object Foo : Super()`
-                // still counts: the body-opening `{` may or may not be
-                // on the same line. If a `;` closes the line with no
-                // `{`, consumeBraces will drop the pending scope.
                 state.pendingScope = ScopeKind.TYPE
                 // Extract primary-constructor val/var parameters as
                 // Property members. The constructor may span lines, so
                 // this only fires when the `(...)` fits on one line.
                 extractPrimaryCtorProps(state.typeStack.last(), trimmed, lineNo)
+                // Bodyless one-line declaration: `data class Err(...)`,
+                // `object Pending : Super()`, `class Foo<T>`. If there
+                // is no `{` on this line, parens are all balanced, and
+                // the line doesn't look like it continues onto the next
+                // (trailing `:` / `,` / `(` / `<`), the declaration is
+                // complete now - close the type so the next line can be
+                // another declaration.
+                if (!trimmed.contains('{') && parensBalanced(trimmed) &&
+                    !continuesToNextLine(trimmed)) {
+                    state.closeOneType()
+                    state.pendingScope = null
+                }
                 return
             }
         }
@@ -214,20 +222,19 @@ object KotlinParser : CodeParser {
                 append('(').append(params).append(')')
                 if (returns.isNotEmpty()) append(" : ").append(returns)
             }.replace(Regex("\\s+"), " ")
-            // Expression body (`fun foo() = expr` / `fun foo(): T = expr`)
-            // and interface / abstract stubs (`fun foo();`) don't open a
-            // brace; everything else is assumed to.
-            val expressionBody = Regex("""\)[^{;]*=""").containsMatchIn(line)
-            val trailingSemi = line.trimEnd().endsWith(";")
-            val opensBody = !expressionBody && !trailingSemi
-            return MemberNode("Function", name, sig, lineNo) to opensBody
+            // No need to flag opensBody: a `{` later on this line is
+            // consumed by consumeBraces, which defaults to
+            // METHOD_OR_BLOCK when pendingScope is null. Leaving
+            // pendingScope null is also what lets interface-style
+            // abstract members (`fun foo()`, no `{`, no `;`) not swallow
+            // the next sibling member.
+            return MemberNode("Function", name, sig, lineNo) to false
         }
 
         CONSTRUCTOR.find(line)?.let { m ->
             val params = m.groupValues[1].trim()
             val sig = "constructor($params)".replace(Regex("\\s+"), " ")
-            val opens = !line.trimEnd().endsWith(";") && line.contains("{")
-            return MemberNode("Constructor", "constructor", sig, lineNo) to opens
+            return MemberNode("Constructor", "constructor", sig, lineNo) to false
         }
 
         PROP_LINE.find(line)?.let { m ->
@@ -284,9 +291,26 @@ object KotlinParser : CodeParser {
             if (parent != null) parent.nested += node else topTypes += node
         }
 
+        fun closeOneType() = closeTopType()
+
         fun closeAllOpenTypes() {
             while (typeStack.isNotEmpty()) closeTopType()
         }
+    }
+
+    private fun parensBalanced(line: String): Boolean {
+        var d = 0
+        for (c in line) when (c) {
+            '(' -> d++
+            ')' -> d--
+        }
+        return d == 0
+    }
+
+    private fun continuesToNextLine(line: String): Boolean {
+        val tail = line.trimEnd()
+        return tail.endsWith(":") || tail.endsWith(",") ||
+            tail.endsWith("(") || tail.endsWith("<") || tail.endsWith(".")
     }
 
     // ---- helpers ----------------------------------------------------------
