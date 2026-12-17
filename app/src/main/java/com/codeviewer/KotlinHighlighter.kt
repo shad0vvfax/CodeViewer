@@ -61,6 +61,12 @@ object KotlinHighlighter : Highlighter {
     // UPPER_SNAKE constants, same filter as the other highlighters.
     private val MACRO = Regex("""\b([A-Z][A-Z0-9_]*[A-Z][A-Z0-9_]*)\b""")
 
+    // Constructor-looking call: PascalCase name directly before `(`, not
+    // preceded by `.`. Kotlin has no `new`, so constructor calls look
+    // identical to function calls; this pass promotes them to the type
+    // colour.
+    private val CTOR_CALL = Regex("""(?<![.\w])([A-Z][a-z][A-Za-z0-9_]*)\s*\(""")
+
     private val CALL = Regex("""\b([A-Za-z_][A-Za-z0-9_]*)\s*\(""")
 
     private val NON_CALL_KEYWORDS = setOf(
@@ -102,23 +108,12 @@ object KotlinHighlighter : Highlighter {
                     blockCommentDepth = 1
                     i += 2
                 }
-                // Triple-quoted raw string
-                c == '"' && i + 2 < n && src[i + 1] == '"' && src[i + 2] == '"' -> {
-                    val end = src.indexOf("\"\"\"", i + 3).let { if (it < 0) n else it + 3 }
-                    paint(out, i, end, palette.string)
-                    i = end
-                }
+                // Regular or triple-quoted string. paintKotlinString
+                // leaves `$ident` and `${expr}` interpolation bodies
+                // unpainted so the WORD / NUMBER / CALL passes can
+                // colour the embedded code.
                 c == '"' -> {
-                    var j = i + 1
-                    while (j < n) {
-                        val ch = src[j]
-                        if (ch == '"') { j++; break }
-                        if (ch == '\\' && j + 1 < n) { j += 2; continue }
-                        if (ch == '\n') break
-                        j++
-                    }
-                    paint(out, i, j, palette.string)
-                    i = j
+                    i = paintKotlinString(out, src, i, palette)
                 }
                 c == '\'' -> {
                     var j = i + 1
@@ -176,6 +171,15 @@ object KotlinHighlighter : Highlighter {
             paint(out, start, g.range.last + 1, palette.preproc)
         }
 
+        // Constructor-looking calls (`Foo(...)`) before the general
+        // function-call pass, so they come out teal rather than gold.
+        for (m in CTOR_CALL.findAll(src)) {
+            val g = m.groups[1] ?: continue
+            val start = g.range.first
+            if (!safeToPaint(out, start, palette)) continue
+            paint(out, start, g.range.last + 1, palette.type)
+        }
+
         for (m in CALL.findAll(src)) {
             val g = m.groups[1] ?: continue
             val word = g.value
@@ -186,6 +190,77 @@ object KotlinHighlighter : Highlighter {
         }
 
         return out
+    }
+
+    /**
+     * Paint a Kotlin string literal starting at `start`, leaving the
+     * body of each `$ident` / `${expr}` interpolation unpainted so the
+     * later passes colour the embedded code with its normal rules.
+     * The leading `$` or `${` and trailing `}` are painted as string so
+     * the delimiters remain visually part of the literal.
+     */
+    private fun paintKotlinString(out: Spannable, src: String, start: Int, palette: Palette): Int {
+        val n = src.length
+        val triple = start + 2 < n && src[start + 1] == '"' && src[start + 2] == '"'
+        val delimLen = if (triple) 3 else 1
+        var i = start + delimLen
+        var segStart = start
+        while (i < n) {
+            if (triple) {
+                if (i + 2 < n && src[i] == '"' && src[i + 1] == '"' && src[i + 2] == '"') {
+                    paint(out, segStart, i + 3, palette.string)
+                    return i + 3
+                }
+            } else {
+                if (src[i] == '"') {
+                    paint(out, segStart, i + 1, palette.string)
+                    return i + 1
+                }
+                if (src[i] == '\\' && i + 1 < n) { i += 2; continue }
+                if (src[i] == '\n') {
+                    paint(out, segStart, i, palette.string)
+                    return i
+                }
+            }
+            if (src[i] == '$' && i + 1 < n) {
+                val nxt = src[i + 1]
+                if (nxt == '{') {
+                    // Paint up to and including `${`.
+                    paint(out, segStart, i + 2, palette.string)
+                    var depth = 1
+                    var k = i + 2
+                    while (k < n) {
+                        when (src[k]) {
+                            '{' -> depth++
+                            '}' -> { depth--; if (depth == 0) break }
+                        }
+                        k++
+                    }
+                    if (k < n && src[k] == '}') {
+                        // Paint the closing `}` as string.
+                        paint(out, k, k + 1, palette.string)
+                        i = k + 1
+                    } else {
+                        i = k
+                    }
+                    segStart = i
+                    continue
+                }
+                if (nxt.isLetter() || nxt == '_') {
+                    // Paint up to and including `$`. The identifier body
+                    // is left unpainted for later passes.
+                    paint(out, segStart, i + 1, palette.string)
+                    var k = i + 1
+                    while (k < n && (src[k].isLetterOrDigit() || src[k] == '_')) k++
+                    i = k
+                    segStart = i
+                    continue
+                }
+            }
+            i++
+        }
+        paint(out, segStart, n, palette.string)
+        return n
     }
 
     private fun safeToPaint(out: Spannable, at: Int, palette: Palette): Boolean =

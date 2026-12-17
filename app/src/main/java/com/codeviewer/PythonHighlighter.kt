@@ -70,9 +70,7 @@ object PythonHighlighter : Highlighter {
                     i = end
                 }
                 isStringStart(src, i) -> {
-                    val end = skipString(src, i)
-                    paint(out, i, end, palette.string)
-                    i = end
+                    i = paintPythonString(out, src, i, palette)
                 }
                 else -> i++
             }
@@ -145,33 +143,82 @@ object PythonHighlighter : Highlighter {
         return k < src.length && (src[k] == '"' || src[k] == '\'')
     }
 
-    private fun skipString(src: String, start: Int): Int {
-        var i = start
+    /**
+     * Paint a Python string literal starting at `start`, taking the
+     * `r` / `b` / `u` / `f` prefix (and combinations) into account.
+     * For f-strings, the body of each `{expr}` is left unpainted so
+     * the WORD / NUMBER / CALL passes colour the embedded Python.
+     * `{{` and `}}` are literal braces; a `{expr:spec}` format spec
+     * stays string-coloured.
+     */
+    private fun paintPythonString(out: Spannable, src: String, start: Int, palette: Palette): Int {
         val n = src.length
-        // Skip prefix bytes.
-        while (i < n && "rRbBuUfF".contains(src[i])) i++
-        if (i >= n) return n
-        val quote = src[i]
-        val triple = i + 2 < n && src[i + 1] == quote && src[i + 2] == quote
-        if (triple) {
-            i += 3
-            while (i + 2 < n) {
-                if (src[i] == quote && src[i + 1] == quote && src[i + 2] == quote) {
-                    return i + 3
-                }
-                if (src[i] == '\\' && i + 1 < n) { i += 2; continue }
-                i++
-            }
+        var p = start
+        while (p < n && "rRbBuUfF".contains(src[p])) p++
+        val prefix = src.substring(start, p).lowercase()
+        val isFString = 'f' in prefix
+        if (p >= n) {
+            paint(out, start, n, palette.string)
             return n
         }
-        i++
+        val quote = src[p]
+        val triple = p + 2 < n && src[p + 1] == quote && src[p + 2] == quote
+        val delimLen = if (triple) 3 else 1
+        var i = p + delimLen
+        var segStart = start
         while (i < n) {
-            val c = src[i]
-            if (c == quote) return i + 1
-            if (c == '\\' && i + 1 < n) { i += 2; continue }
-            if (c == '\n') return i
+            if (triple) {
+                if (i + 2 < n && src[i] == quote && src[i + 1] == quote && src[i + 2] == quote) {
+                    paint(out, segStart, i + 3, palette.string)
+                    return i + 3
+                }
+            } else {
+                if (src[i] == quote) {
+                    paint(out, segStart, i + 1, palette.string)
+                    return i + 1
+                }
+                if (src[i] == '\n') {
+                    paint(out, segStart, i, palette.string)
+                    return i
+                }
+            }
+            if (src[i] == '\\' && i + 1 < n) { i += 2; continue }
+            if (isFString) {
+                if (src[i] == '{' && i + 1 < n && src[i + 1] == '{') { i += 2; continue }
+                if (src[i] == '}' && i + 1 < n && src[i + 1] == '}') { i += 2; continue }
+                if (src[i] == '{') {
+                    // Paint up to and including `{`.
+                    paint(out, segStart, i + 1, palette.string)
+                    var depth = 1
+                    var k = i + 1
+                    var formatStart = -1
+                    while (k < n) {
+                        val c = src[k]
+                        if (c == '{') depth++
+                        else if (c == '}') { depth--; if (depth == 0) break }
+                        else if (c == ':' && depth == 1 && formatStart < 0) formatStart = k
+                        else if (!triple && c == '\n') { depth = -1; break }
+                        k++
+                    }
+                    if (k >= n || src[k] != '}') {
+                        // Unterminated interpolation: resume string paint.
+                        paint(out, i + 1, k.coerceAtMost(n), palette.string)
+                        i = k.coerceAtMost(n)
+                        segStart = i
+                        continue
+                    }
+                    // Expression body `[i+1, exprEnd)` stays unpainted.
+                    // Format spec + closing `}` paint as string.
+                    val exprEnd = if (formatStart >= 0) formatStart else k
+                    paint(out, exprEnd, k + 1, palette.string)
+                    i = k + 1
+                    segStart = i
+                    continue
+                }
+            }
             i++
         }
+        paint(out, segStart, n, palette.string)
         return n
     }
 

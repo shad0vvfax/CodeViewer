@@ -60,6 +60,13 @@ object JavaHighlighter : Highlighter {
     // UPPER_SNAKE constants, same filter as the C# version.
     private val MACRO = Regex("""\b([A-Z][A-Z0-9_]*[A-Z][A-Z0-9_]*)\b""")
 
+    // Constructor-looking call: a PascalCase name immediately before `(`,
+    // not preceded by `.` or another word char. Catches constructor
+    // declarations `StreamConnector( InputStream wz, ... )` and bare
+    // constructor calls (`new` was already handled by TYPE_FOLLOWERS)
+    // so they read as a type rather than a function call.
+    private val CTOR_CALL = Regex("""(?<![.\w])([A-Z][a-z][A-Za-z0-9_]*)\s*\(""")
+
     private val CALL = Regex("""\b([A-Za-z_][A-Za-z0-9_]*)\s*\(""")
 
     private val NON_CALL_KEYWORDS = setOf(
@@ -173,6 +180,16 @@ object JavaHighlighter : Highlighter {
             val start = g.range.first
             if (!safeToPaint(out, start, palette)) continue
             paint(out, start, g.range.last + 1, palette.preproc)
+        }
+
+        // Before the function-call pass, promote `Foo(...)` to a type
+        // colour so constructor declarations and bare constructor calls
+        // read as types.
+        for (m in CTOR_CALL.findAll(src)) {
+            val g = m.groups[1] ?: continue
+            val start = g.range.first
+            if (!safeToPaint(out, start, palette)) continue
+            paint(out, start, g.range.last + 1, palette.type)
         }
 
         for (m in CALL.findAll(src)) {

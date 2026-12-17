@@ -30,7 +30,9 @@ object RustHighlighter : Highlighter {
         "BTreeMap","BTreeSet","VecDeque","LinkedList","Mutex","RwLock","Weak","Cow","Path","PathBuf",
         "OsString","OsStr","Range","RangeInclusive","Ordering","Error","Iterator","IntoIterator",
         "FromIterator","Debug","Display","Clone","Copy","Drop","Default","PartialEq","Eq","PartialOrd",
-        "Ord","Hash","Send","Sync","Sized","Unpin","Fn","FnMut","FnOnce","Pin","Future"
+        "Ord","Hash","Send","Sync","Sized","Unpin","Fn","FnMut","FnOnce","Pin","Future",
+        // Enum variants that rust-analyzer colors as types, not calls.
+        "Ok","Err","Some","None"
     )
 
     private val NUMBER_RE = Regex(
