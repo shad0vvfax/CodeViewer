@@ -41,7 +41,12 @@ object RustHighlighter : Highlighter {
     private val WORD_RE = Regex("""[A-Za-z_][\w]*""")
 
     private val PASCAL_STATIC_TYPE = Regex("""(?<![.\w])([A-Z][a-z][A-Za-z0-9_]*)::""")
-    private val PASCAL_GENERIC_TYPE = Regex("""[<(:,\s]\s*([A-Z][a-z][A-Za-z0-9_]*)""")
+    // Anything right after a structural-punctuation boundary: generic
+    // arg `<T, U>`, argument / tuple `(a, b)`, type ascription `:`,
+    // comma-separated list, and the `{...}` of a `use` group or a
+    // match arm brace. The `{` case is what makes the first name in
+    // `use foo::bar::{First, Second}` colour the same as the rest.
+    private val PASCAL_GENERIC_TYPE = Regex("""[<({:,\s]\s*([A-Z][a-z][A-Za-z0-9_]*)""")
 
     // Attribute lines: `#[derive(Debug)]`, `#![allow(dead_code)]`.
     private val ATTRIBUTE_START = Regex("""^\s*#!?\[""")
